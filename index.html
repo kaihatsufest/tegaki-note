@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>手書きノート</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="手書きノート">
+<meta name="theme-color" content="#1f3fd1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="lib">
+  <header class="band">
+    <div class="top"><h1>手書きノート</h1><div class="acts" id="libActs"></div></div>
+    <div class="find"><label class="search"><span class="sr">ノートを検索</span><input id="q" type="search" placeholder="ノート名やテキストを検索" autocomplete="off"></label></div>
+    <nav id="tabs" class="tabs" aria-label="フォルダー"></nav>
+  </header>
+  <section id="shelf" aria-live="polite"></section>
+</main>
+<main id="ed" hidden>
+  <header id="bar"><div id="barL"></div><button type="button" id="edTitle"></button><div id="barR"></div></header>
+  <div id="tools" role="toolbar" aria-label="ペンと道具"></div>
+  <div id="stage"><canvas id="cv"></canvas><canvas id="live"></canvas><div id="over"></div><div id="chip"></div></div>
+  <div id="opts" role="toolbar" aria-label="色と太さ"></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="ink.js"></script>
+<script src="store.js"></script>
+<script src="ui.js"></script>
+<script src="editor.js"></script>
+<script src="library.js"></script>
+</body>
+</html>

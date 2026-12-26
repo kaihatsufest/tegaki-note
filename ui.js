@@ -1,0 +1,199 @@
+/* ui.js: 小さな UI 部品、保存、PDF の読み書き、サムネイル */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') for (const [a, b] of Object.entries(v)) e.style.setProperty(a, b);
+    else if (k in e && !['list', 'type'].includes(k) && typeof v !== 'string') e[k] = v;
+    else e.setAttribute(k === 'className' ? 'class' : k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+const ICONS = {
+  back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/>',
+  undo: '<path d="M8 5L4 9l4 4"/><path d="M4 9h9.5a5.5 5.5 0 010 11H8"/>', redo: '<path d="M16 5l4 4-4 4"/><path d="M20 9h-9.5a5.5 5.5 0 000 11H16"/>',
+  pen: '<path d="M4 20l1.2-5L16.5 3.7a1.8 1.8 0 012.5 0l1.3 1.3a1.8 1.8 0 010 2.5L9 18.8z"/><path d="M14.3 6l3.7 3.7"/>',
+  hl: '<path d="M9 14l-2.5 2.5L9 19l2.5-2.5"/><path d="M8.6 13.5L16.8 4a1.6 1.6 0 012.3 0l1 1a1.6 1.6 0 010 2.3l-9.6 8.2z"/><path d="M3 21h9" stroke-width="2.6"/>',
+  eraser: '<path d="M8.5 19.5L3.7 14.7a1.7 1.7 0 010-2.4l8.6-8.6a1.7 1.7 0 012.4 0l5.6 5.6a1.7 1.7 0 010 2.4l-7.8 7.8z"/><path d="M8.2 7.8l8 8M8.5 19.5H20"/>',
+  lasso: '<path d="M12 4c5 0 9 2.5 9 6s-4 6-9 6c-1.500 0-3-.2-4.200-.7C5 14.300 3 12.300 3 10c0-3.500 4-6 9-6z" stroke-dasharray="3.200 2.600"/><path d="M7.500 15.500c-1.500 1-1.500 3 .5 3s2 2-.5 3"/>',
+  shape: '<rect x="3.500" y="10" width="10.500" height="10.500" rx="1.500"/><circle cx="15.500" cy="8.500" r="5"/>', text: '<path d="M5 6.500V4.500h14v2M12 4.500v15M9 19.500h6"/>',
+  tape: '<path d="M3 14.500L14.500 3 21 9.500 9.500 21z"/><path d="M7 18.500L18.500 7M5 11.500L11.500 18"/>', laser: '<circle cx="12" cy="12" r="2.600" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2 2M16.400 16.400l2 2M5.600 18.400l2-2M16.400 7.600l2-2"/>',
+  hand: '<path d="M7 12.500V6.800a1.500 1.500 0 013 0V11M10 10.500V4.700a1.500 1.500 0 013 0v5.800M13 10.500V5.800a1.500 1.500 0 013 0V12M16 9.300a1.500 1.500 0 013 0V15c0 3.600-2.400 6-6 6-3 0-4.500-1.200-6-3.500L4.300 14a1.500 1.500 0 012.500-1.600L8 14"/>',
+  image: '<rect x="3.500" y="4.500" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.700"/><path d="M4 17l5-4 3.500 2.500L16 11.500l4.500 4"/>', camera: '<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.300"/>',
+  graph: '<path d="M4 3v17h17"/><path d="M6.500 6c1.500 12 6.500 12 9 5.500S20 4 20 4"/>', pages: '<rect x="3.500" y="3.500" width="7" height="7.500" rx="1.200"/><rect x="13.500" y="3.500" width="7" height="7.500" rx="1.200"/><rect x="3.500" y="14" width="7" height="7" rx="1.200"/><rect x="13.500" y="14" width="7" height="7" rx="1.200"/>',
+  present: '<rect x="3" y="4" width="18" height="12" rx="1.500"/><path d="M12 16v4M8 20.500h8M10.500 7.500v5l4-2.500z"/>', share: '<path d="M12 15V3.500M7.500 7.500L12 3l4.500 4.500M5 12v8h14v-8"/>',
+  play: '<path d="M7 4.500v15l12.500-7.500z" fill="currentColor"/>', pause: '<path d="M8 5v14M16 5v14" stroke-width="3.200"/>', spot: '<circle cx="12" cy="12" r="5.500"/><path d="M3 3h18v18H3z"/>', curtain: '<path d="M3 4h18M5 4v12h14V4M12 16v4M9.500 18l2.500 2.500 2.500-2.500"/>', timer: '<circle cx="12" cy="13.500" r="7.500"/><path d="M12 9.500v4l2.500 2M9.500 2.800h5"/>',
+  star: '<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8z"/>', starf: '<path fill="currentColor" d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8z"/>', mark: '<path d="M7 3.500h10v17l-5-4-5 4z"/>', markf: '<path fill="currentColor" d="M7 3.500h10v17l-5-4-5 4z"/>',
+  folder: '<path d="M3 6.500a1.500 1.500 0 011.500-1.500H9l2.200 2.500h8.300A1.500 1.500 0 0121 9v9.500a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 18.500z"/>', trash: '<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', search: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>', book: '<path d="M5 3.500h13.500v17H5zM8.500 3.500v17"/>',
+  copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 8.500v-3a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h3"/>', check: '<path d="M5 12.500l4.500 4.500L19 7"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  line: '<path d="M4 20L20 4"/>', arrow: '<path d="M4 20L20 4M11 4h9v9"/>', rect: '<rect x="4" y="6" width="16" height="12"/>', ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>', tri: '<path d="M12 4l9 16H3z"/>', axes: '<path d="M12 21V3M3 12h18M9.500 5.500L12 3l2.500 2.500M18.500 9.500L21 12l-2.500 2.500"/>', paste: '<path d="M8 5H5v16h14V5h-3"/><rect x="8" y="3" width="8" height="4" rx="1"/>'
+};
+const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[n]; return s; };
+const ib = (n, label, onclick, p = {}) => h('button', { type: 'button', className: 'ib ' + (p.cls || ''), 'aria-label': label, title: label, onclick, ...(p.id ? { id: p.id } : {}) }, icon(n), p.text ? h('span', {}, p.text) : null);
+
+let toastT;
+function toast(msg, act, fn) {
+  const t = $('#toast'); clearTimeout(toastT);
+  t.replaceChildren(h('span', {}, msg), act ? h('button', { type: 'button', onclick: () => { t.hidden = true; fn(); } }, act) : '');
+  t.hidden = false; toastT = setTimeout(() => { t.hidden = true; }, act ? 6000 : 3200);
+}
+let popClose = null;
+function closePop() { if (popClose) { const f = popClose; popClose = null; f(); } }
+function pop(anchor, ...kids) {
+  const was = popClose && popClose.anchor === anchor; closePop(); if (was) return;
+  const p = h('div', { className: 'pop' }, ...kids), back = h('div', { className: 'popback', onpointerdown: e => { e.preventDefault(); e.stopPropagation(); closePop(); } });
+  document.body.append(back, p);
+  const a = anchor.getBoundingClientRect(), r = p.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  p.style.left = Math.max(8, Math.min(W - r.width - 8, a.left + a.width / 2 - r.width / 2)) + 'px';
+  p.style.top = (a.bottom + 8 + r.height < H - 8 ? a.bottom + 8 : Math.max(8, a.top - r.height - 8)) + 'px';
+  popClose = () => { p.remove(); back.remove(); }; popClose.anchor = anchor;
+  return p;
+}
+const menu = (anchor, items) => pop(anchor, h('div', { className: 'menu', role: 'menu' }, items.filter(Boolean).map(i => i === '-' ? h('hr') : h('button', { type: 'button', role: 'menuitem', className: i.danger ? 'danger' : '', onclick: () => { closePop(); i.fn(); } }, icon(i.i), h('span', {}, i.t), i.on ? icon('check') : null))));
+function sheet(title, body, actions, cls = '') {
+  let done;
+  const back = h('div', { className: 'back', onclick: e => { if (e.target === back) close(); } }), prev = document.activeElement;
+  const close = v => { back.remove(); removeEventListener('keydown', key, true); prev?.focus?.({ preventScroll: true }); done && done(v); };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  back.append(h('div', { className: 'sheet ' + cls, role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', {}, h('h2', {}, title), ib('x', '閉じる', () => close())), h('div', { className: 'body' }, body), actions ? h('footer', {}, actions(close)) : null));
+  document.body.append(back); addEventListener('keydown', key, true);
+  return { close, el: back, done: new Promise(r => { done = r; }) };
+}
+const btn = (t, onclick, cls = '') => h('button', { type: 'button', className: 'btn ' + cls, onclick }, t);
+const confirmBox = (title, text, ok, danger) => sheet(title, h('p', {}, text), close => [btn('キャンセル', () => close(false)), btn(ok, () => close(true), danger ? 'danger' : 'main')], 'small').done;
+function promptBox(title, value, ok = '保存') {
+  const inp = h('input', { id: 'promptField', type: 'text', value, maxlength: '80', 'aria-label': title, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) s.close(inp.value.trim()); } });
+  const s = sheet(title, inp, close => [btn('キャンセル', () => close()), btn(ok, () => close(inp.value.trim()), 'main')], 'small');
+  inp.focus(); inp.select(); return s.done;
+}
+const seg = (opts, val, fn, label) => { const d = h('div', { className: 'seg', role: 'group', 'aria-label': label }); d.append(...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: e => { d.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); fn(v); } }, t))); return d; };
+const toggle = (label, val, fn) => { const c = h('input', { type: 'checkbox', checked: !!val, onchange: () => fn(c.checked) }); return h('label', { className: 'tog' }, h('span', {}, label), c); };
+const range = (label, min, max, step, val, fn, unit = '') => { const o = h('output', {}, val + unit), r = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(val), 'aria-label': label, oninput: () => { o.textContent = r.value + unit; fn(+r.value); } }); return h('label', { className: 'rng' }, h('span', {}, label), r, o); };
+function pickFile(accept, multiple, capture) {
+  return new Promise(res => { const i = h('input', { type: 'file', accept, multiple: !!multiple, style: { display: 'none' } }); if (capture) i.setAttribute('capture', 'environment'); i.onchange = () => { res([...i.files]); i.remove(); }; i.addEventListener('cancel', () => { res([]); i.remove(); }); document.body.append(i); i.click(); });
+}
+
+/* ---- ファイルの保存 ---- */
+let dl = null;
+window.claude?.use?.('downloads').then(d => { dl = d; });
+async function saveFile(name, blob) {
+  name = name.replace(/[\\/:*?"<>|\n]/g, '_');
+  if (window.claude?.use) {
+    dl = dl || await claude.use('downloads');
+    if (!dl) return toast('この画面では保存できません。ブラウザで開き直してください');
+    try { await dl.save({ filename: name, data: blob }); toast('書き出しました'); } catch (e) { if (e.code !== 'declined') toast('保存できませんでした。ブラウザで開くと保存できることがあります'); }
+    return;
+  }
+  const f = new File([blob], name, { type: blob.type });
+  const save = async () => {
+    if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { return e.name === 'AbortError'; } }
+    const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+  };
+  if (!await save()) { const s = sheet('書き出しの準備ができました', h('p', {}, name), close => [btn('保存する', async () => { await save(); close(); }, 'main')], 'small'); await s.done; }
+}
+
+/* ---- PDF ---- */
+const scripts = {};
+const script = src => scripts[src] = scripts[src] || new Promise((ok, ng) => { const s = h('script', { src }); s.onload = ok; s.onerror = () => { delete scripts[src]; ng(new Error('読み込めませんでした')); }; document.head.append(s); });
+let cmaps;
+class CMaps { async fetch({ name }) { cmaps = cmaps || fetch('lib/cmaps.json').then(r => r.json()); const s = (await cmaps)[name]; if (!s) throw new Error('CMap ' + name); return { cMapData: Uint8Array.from(atob(s), c => c.charCodeAt(0)), compressionType: 1 }; } }
+const pdfDocs = new Map();
+function pdfDoc(blobId) {
+  if (!pdfDocs.has(blobId)) {
+    const p = (async () => { const b = await Store.getBlob(blobId); if (!b) throw new Error('PDF が見つかりません'); return openPdf(await b.arrayBuffer()); })();
+    p.catch(() => pdfDocs.delete(blobId)); pdfDocs.set(blobId, p);
+    if (pdfDocs.size > 3) { const [k, v] = pdfDocs.entries().next().value; pdfDocs.delete(k); v.then(d => d.destroy(), () => {}); }
+  }
+  return pdfDocs.get(blobId);
+}
+async function openPdf(data, password) {
+  await script('lib/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  return pdfjsLib.getDocument({ data, password, isEvalSupported: false, CMapReaderFactory: CMaps, useWorkerFetch: false }).promise;
+}
+async function pdfRender(page, scale, region) { // region: 端末 px の [x,y,w,h]
+  const d = await pdfDoc(page.bg.b), pg = await d.getPage(page.bg.n), k = page.w / pg.getViewport({ scale: 1 }).width, vp = pg.getViewport({ scale: k * scale });
+  const cv = h('canvas'); cv.width = region ? region[2] : Math.round(page.w * scale); cv.height = region ? region[3] : Math.round(page.h * scale);
+  await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: region ? [1, 0, 0, 1, -region[0], -region[1]] : null }).promise;
+  return cv;
+}
+const images = new Map();
+function getImg(id, ready) {
+  const v = images.get(id); if (v && v.im) return v.im;
+  if (!v) {
+    const o = { im: null, cb: [] }; images.set(id, o);
+    o.p = Store.getBlob(id).then(b => new Promise((ok, ng) => { if (!b) return ng(); const im = new Image(); im.onload = () => ok(im); im.onerror = ng; im.src = URL.createObjectURL(b); })).then(im => { o.im = im; o.cb.forEach(f => f()); }, () => {});
+  }
+  if (ready) images.get(id).cb.push(ready);
+  return null;
+}
+async function renderPage(page, scale, opt = {}) { // 書き出し・サムネイル用
+  await Promise.all(page.els.filter(e => e.t === 'i').map(e => (getImg(e.b), images.get(e.b).p)));
+  const cv = h('canvas'); cv.width = Math.round(page.w * scale); cv.height = Math.round(page.h * scale);
+  const c = cv.getContext('2d'); c.scale(cv.width / page.w, cv.height / page.h);
+  if (!opt.noBg) {
+    if (page.bg.t === 'pdf') { try { const b = await pdfRender(page, scale); c.drawImage(b, 0, 0, page.w, page.h); b.width = 0; } catch { c.fillStyle = '#fff'; c.fillRect(0, 0, page.w, page.h); } }
+    else Ink.drawPaper(c, page.bg, page.w, page.h);
+  }
+  Ink.drawEls(c, opt.els || page.els, page.bg.paper || 'white', getImg);
+  return cv;
+}
+const toBlob = (cv, type, q) => new Promise(r => cv.toBlob(b => { cv.width = 0; r(b); }, type, q));
+async function thumb(id) {
+  const p = await Store.getPage(id); if (!p) return null;
+  const t = await Store.get('kv', 'th:' + id); if (t && t.u === p.u) return t.d;
+  const u = p.u, cv = await renderPage(p, 300 / p.w), d = cv.toDataURL('image/jpeg', .82); cv.width = 0;
+  Store.put('kv', { u, d }, 'th:' + id); return d;
+}
+async function exportPdf(note, ids, progress) {
+  await script('lib/pdf-lib.min.js');
+  const { PDFDocument, BlendMode } = PDFLib, out = await PDFDocument.create(), src = new Map(), K = .75;
+  let i = 0;
+  for (const id of ids) {
+    progress(++i, ids.length); await new Promise(r => setTimeout(r));
+    const p = await Store.getPage(id); if (!p) continue;
+    let pg = null;
+    if (p.bg.t === 'pdf') {
+      if (!src.has(p.bg.b)) src.set(p.bg.b, await Store.getBlob(p.bg.b).then(async b => PDFDocument.load(await b.arrayBuffer())).catch(() => null));
+      const s = src.get(p.bg.b);
+      if (s && s.getPage(p.bg.n - 1).getRotation().angle % 360 === 0) { // 元の PDF ページをそのまま残し、書き込みだけを重ねる
+        [pg] = await out.copyPages(s, [p.bg.n - 1]); out.addPage(pg);
+        const b = pg.getCropBox(), hl = p.els.filter(e => Ink.layer(e) === 1), rest = p.els.filter(e => Ink.layer(e) !== 1);
+        for (const [els, mode] of [[hl, BlendMode.Multiply], [rest, BlendMode.Normal]]) if (els.length) {
+          const png = await out.embedPng(await (await toBlob(await renderPage(p, 2.4, { noBg: true, els }), 'image/png')).arrayBuffer());
+          pg.drawImage(png, { x: b.x, y: b.y, width: b.width, height: b.height, blendMode: mode });
+        }
+      }
+    }
+    if (!pg) {
+      const jpg = await out.embedJpg(await (await toBlob(await renderPage(p, 2.4), 'image/jpeg', .92)).arrayBuffer());
+      pg = out.addPage([p.w * K, p.h * K]); pg.drawImage(jpg, { x: 0, y: 0, width: p.w * K, height: p.h * K });
+    }
+  }
+  out.setTitle(note.title);
+  return new Blob([await out.save()], { type: 'application/pdf' });
+}
+
+/* ---- バックアップ ---- */
+const b64 = async b => { const a = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return btoa(s); };
+async function makeBackup(notes) {
+  const o = { app: 'tegaki-note', v: 1, folders: Store.live('f'), notes: [], pages: [], blobs: {} };
+  for (const n of notes) {
+    o.notes.push(n);
+    for (const r of n.pages) { const p = await Store.getPage(r.id); if (!p) continue; o.pages.push(Store.pack(p)); for (const b of Store.blobsOf(p)) if (!o.blobs[b]) { const d = await Store.getBlob(b); if (d) o.blobs[b] = { t: d.type, d: await b64(d) }; } }
+  }
+  return new Blob([JSON.stringify(o)], { type: 'application/json' });
+}
+async function readBackup(text) { // 既存のノートは上書きせず、別のノートとして加える
+  const o = JSON.parse(text); if (o.app !== 'tegaki-note' || !Array.isArray(o.notes)) throw new Error('このアプリのバックアップではありません');
+  const map = {}, id = k => map[k] = map[k] || Ink.uid();
+  for (const [k, b] of Object.entries(o.blobs)) await Store.addBlob(new Blob([Uint8Array.from(atob(b.d), c => c.charCodeAt(0))], { type: b.t }), id(k));
+  const names = new Map(Store.live('f').map(f => [f.title, f.id]));
+  for (const f of o.folders || []) if (names.has(f.title)) map[f.id] = names.get(f.title); else if (o.notes.some(n => n.folder === f.id)) await Store.saveNote({ ...f, id: id(f.id) });
+  for (const p of o.pages) { const q = Store.unpack(p); q.id = id(p.id); q.note = id(p.note); if (q.bg.b) q.bg = { ...q.bg, b: id(q.bg.b) }; q.els = q.els.map(e => e.t === 'i' ? { ...e, b: id(e.b) } : e); await Store.put('pages', Store.pack(q)); }
+  for (const n of o.notes) await Store.saveNote({ ...n, id: id(n.id), gone: [], folder: n.folder ? map[n.folder] || null : null, pages: n.pages.map(p => ({ ...p, id: id(p.id) })) }, true);
+  return o.notes.length;
+}
