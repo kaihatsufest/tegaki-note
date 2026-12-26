@@ -89,11 +89,14 @@ const Lib = (() => {
   $('#libActs').append(ib('book', 'PDF や画像を開く', async () => importFile(await pickFile('application/pdf,.pdf,image/*,.json', true)), { text: '読み込む', cls: 'line' }), ib('plus', '新しいノート', newSheet, { text: '新しいノート', cls: 'solid' }), ib('more', 'メニュー', libMenu));
   $('#lib').addEventListener('dragover', e => e.preventDefault()); $('#lib').addEventListener('drop', e => { e.preventDefault(); importFile([...e.dataTransfer.files]); });
   let dt = 0; Store.on((t, m) => { if (t === 'error') toast(m); if (t === 'notes') { clearTimeout(dt); dt = setTimeout(draw, 30); } });
+  /* ホーム画面から開いた iPadOS では、画面の高さが少し短く報告されて下に帯が残ることがある */
+  const fitH = () => { const s = navigator.standalone && [screen.width, screen.height].sort((a, b) => a - b), H = s && (innerWidth > innerHeight ? s[0] : s[1]), W = s && (innerWidth > innerHeight ? s[1] : s[0]), d = H - innerHeight; document.documentElement.style.setProperty('--vh', s && innerWidth === W && d > 0 && d <= 60 ? H + 'px' : '100%'); };
+  fitH(); addEventListener('resize', fitH);
   (async () => {
     await Store.load(); draw(); if (!Store.persistent) toast('このブラウザでは保存できません。プライベートブラウズを切ってください');
     const boot = d => { if (d && d.note && Store.notes.has(d.note)) Ed.open(d.note, d.pi); }, hot = window.claude?.hot;
     hot?.snapshot?.(() => { Ed.flush(); return Ed.state || {}; }); hot?.ready ? hot.ready(boot) : boot(hot?.data);
-    if (!window.claude?.use && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (!window.claude?.use && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('新しい版を使えます', '更新する', async () => { await Ed.flush(); location.reload(); }); }); }
   })();
   return { draw, sample };
 })();

@@ -131,6 +131,7 @@ function getImg(id, ready) {
   return null;
 }
 async function renderPage(page, scale, opt = {}) { // 書き出し・サムネイル用
+  await Promise.all(page.els.filter(e => e.t === 't' && e.ff).map(Ink.fontReady));
   await Promise.all(page.els.filter(e => e.t === 'i').map(e => (getImg(e.b), images.get(e.b).p)));
   const cv = h('canvas'); cv.width = Math.round(page.w * scale); cv.height = Math.round(page.h * scale);
   const c = cv.getContext('2d'); c.scale(cv.width / page.w, cv.height / page.h);

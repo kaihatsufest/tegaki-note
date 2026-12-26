@@ -106,47 +106,53 @@ const Ink = (() => {
     }
     return o;
   }
+  /* 線を多角形の集まりにする。Safari は太く細かい曲線の stroke() で穴があくため、輪郭は自前で作る。
+     すべての多角形を同じ向きにそろえるので、重なっても塗りが打ち消し合わない。 */
+  function ribbon(P, q, R, cap) { // q=[x,y,...] R=半径の配列
+    const n = q.length / 2;
+    const dot = (x, y, r) => { P.moveTo(x + r, y); P.arc(x, y, r, 0, Math.PI * 2); P.closePath(); };
+    const poly = p => {
+      let a = 0; const m = p.length; for (let i = 0, j = m - 2; i < m; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1];
+      if (a >= 0) { P.moveTo(p[0], p[1]); for (let i = 2; i < m; i += 2) P.lineTo(p[i], p[i + 1]); } else { P.moveTo(p[m - 2], p[m - 1]); for (let i = m - 4; i >= 0; i -= 2) P.lineTo(p[i], p[i + 1]); }
+      P.closePath();
+    };
+    if (n === 1) return cap ? dot(q[0], q[1], R[0]) : undefined;
+    let pa = null;
+    for (let i = 0; i < n - 1; i++) {
+      const x0 = q[i * 2], y0 = q[i * 2 + 1], x1 = q[i * 2 + 2], y1 = q[i * 2 + 3], l = Math.hypot(x1 - x0, y1 - y0); if (l < 1e-4) continue;
+      const dx = (x1 - x0) / l, dy = (y1 - y0) / l, r0 = R[i], r1 = R[i + 1], o = i < n - 2 ? .5 : 0, ex = x1 + dx * o, ey = y1 + dy * o, a = Math.atan2(dy, dx);
+      poly([x0 - dy * r0, y0 + dx * r0, ex - dy * r1, ey + dx * r1, ex + dy * r1, ey - dx * r1, x0 + dy * r0, y0 - dx * r0]);
+      if (pa !== null) { // 折れ目の外側を扇形でうめる
+        let t = a - pa; if (t > Math.PI) t -= Math.PI * 2; if (t < -Math.PI) t += Math.PI * 2;
+        if (Math.abs(t) > .001) { const s = t > 0 ? -1 : 1, k = Math.max(1, Math.ceil(Math.abs(t) / .25)), w = [x0, y0]; const g = Math.min(.06, 1 / (r0 + 1)) * Math.sign(t); for (let j = 0; j <= k; j++) { const b = pa - g + (t + g * 2) * j / k + s * Math.PI / 2; w.push(x0 + Math.cos(b) * r0, y0 + Math.sin(b) * r0); } poly(w); }
+      }
+      pa = a;
+    }
+    if (cap || pa === null) { dot(q[0], q[1], R[0]); dot(q[n * 2 - 2], q[n * 2 - 1], R[n - 1]); }
+  }
+  function thin(p, gap) { // 近すぎる点を間引く。始めと終わりのペン先のぶれも落ちる
+    const n = p.length / 3, o = [p[0], p[1], p[2]];
+    for (let i = 1; i < n - 1; i++) { const a = i * 3, m = o.length; if (Math.hypot(p[a] - o[m - 3], p[a + 1] - o[m - 2]) >= gap) o.push(p[a], p[a + 1], p[a + 2]); }
+    if (n > 1) { const a = n * 3 - 3; while (o.length > 3 && Math.hypot(p[a] - o[o.length - 3], p[a + 1] - o[o.length - 2]) < gap) o.length -= 3; o.push(p[a], p[a + 1], p[a + 2]); }
+    return o;
+  }
   function strokePath(e) {
     let P = paths.get(e);
     if (P) return P;
     P = new Path2D();
-    const p = e.p, n = p.length / 3;
-    if (!variable(e)) {
-      P.moveTo(p[0], p[1]);
-      if (n === 1) P.lineTo(p[0] + .01, p[1]);
-      else if (n === 2) P.lineTo(p[3], p[4]);
-      else {
-        for (let i = 1; i < n - 1; i++) { const a = i * 3, l = i === n - 2; P.quadraticCurveTo(p[a], p[a + 1], l ? p[a + 3] : (p[a] + p[a + 3]) / 2, l ? p[a + 4] : (p[a + 1] + p[a + 4]) / 2); }
-      }
-    } else {
-      const q = smooth(p), m = q.length / 3, R = [];
-      let total = 0; const L = [0];
-      for (let i = 1; i < m; i++) L.push(total += Math.hypot(q[i * 3] - q[i * 3 - 3], q[i * 3 + 1] - q[i * 3 - 2]));
-      const tp = e.k === 'brush' ? Math.min(e.w * 5, total * .35) : Math.min(e.w * 1.6, total * .2);
+    const p = thin(e.p, e.k === 'hl' ? Math.max(1.5, e.w * .22) : e.k === 'ball' ? .5 : .3), q = smooth(p), m = q.length / 3, c = [], R = [], L = [0];
+    let total = 0;
+    for (let i = 0; i < m; i++) { c.push(q[i * 3], q[i * 3 + 1]); if (i) L.push(total += Math.hypot(q[i * 3] - q[i * 3 - 3], q[i * 3 + 1] - q[i * 3 - 2])); }
+    if (!variable(e)) for (let i = 0; i < m; i++) R.push(e.w / 2);
+    else {
+      const br = e.k === 'brush', tp = br ? Math.min(e.w * 5, total * .35) : Math.min(e.w * 1.6, total * .2);
       for (let i = 0; i < m; i++) {
         let r = half(e, q[i * 3 + 2]);
-        if (tp > 0 && total > e.w) { const d = Math.min(e.k === 'brush' ? L[i] * 2 : tp, total - L[i]); if (d < tp) r *= (e.k === 'brush' ? .12 : .5) + (e.k === 'brush' ? .88 : .5) * Math.sqrt(Math.max(0, d) / tp); }
+        if (tp > 0 && total > e.w) { const d = Math.min(br ? L[i] * 2 : tp, total - L[i]); if (d < tp) r *= (br ? .12 : .5) + (br ? .88 : .5) * Math.sqrt(Math.max(0, d) / tp); }
         R.push(Math.max(.15, r));
       }
-      const dot = (x, y, r) => { P.moveTo(x + r, y); P.arc(x, y, r, 0, 6.2832, true); };
-      let px = null, py, pnx, pny, pr, ax, ay;
-      for (let i = 0; i < m; i++) {
-        const x = q[i * 3], y = q[i * 3 + 1], r = R[i], j = Math.min(m - 1, i + 1);
-        let dx = q[j * 3] - x, dy = q[j * 3 + 1] - y, l = Math.hypot(dx, dy);
-        if (l < 1e-3) { if (i < m - 1 && i > 0) continue; dx = ax || 1; dy = ay || 0; l = 1; }
-        dx /= l; dy /= l;
-        const turn = px === null ? -1 : dx * ax + dy * ay;
-        let tx = dx, ty = dy;
-        if (turn > .2) { tx += ax; ty += ay; const k = Math.hypot(tx, ty); tx /= k; ty /= k; }
-        const nx = -ty * r, ny = tx * r;
-        if (i === 0 || i === m - 1 || turn < .92) dot(x, y, r);
-        if (px !== null) {
-          const ex = turn > .2 ? nx : -ay * r, ey = turn > .2 ? ny : ax * r;
-          P.moveTo(px + pnx, py + pny); P.lineTo(x + ex, y + ey); P.lineTo(x - ex, y - ey); P.lineTo(px - pnx, py - pny); P.closePath();
-        }
-        px = x; py = y; pnx = nx; pny = ny; pr = r; ax = dx; ay = dy;
-      }
     }
+    ribbon(P, c, R, !e.sq);
     paths.set(e, P);
     return P;
   }
@@ -179,8 +185,20 @@ const Ink = (() => {
 
   /* ---- テキスト ---- */
   const mc = document.createElement('canvas').getContext('2d'), lay = new WeakMap();
+  const FONTS = [['', 'ゴシック体', FONT], ['mincho', '明朝体', '"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif', 'Shippori+Mincho:wght@400;700'], ['klee', '教科書体', '"Klee One","YuKyokasho","UD Digi Kyokasho N-R",serif', 'Klee+One:wght@400;600'],
+    ['maru', '丸ゴシック', '"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif', 'Zen+Maru+Gothic:wght@400;700'], ['hand', '手書き風', '"Yomogi","Klee One",sans-serif', 'Yomogi'], ['brush', '毛筆', '"Yuji Syuku","Hiragino Mincho ProN",serif', 'Yuji+Syuku'], ['pop', 'ポップ', '"Mochiy Pop One","Hiragino Maru Gothic ProN",sans-serif', 'Mochiy+Pop+One'],
+    ['roman', 'Times(英字)', '"Times New Roman",Times,"Hiragino Mincho ProN",serif'], ['mono', '等幅', 'Menlo,Consolas,"Hiragino Sans",monospace']];
+  const fam = k => (FONTS.find(f => f[0] === (k || '')) || FONTS[0]), css = new Map(), waiting = new WeakSet();
+  let onFont = () => {};
+  function fontCss(k) { // 書体は使うときだけ読み込む
+    const f = fam(k); if (!f[3]) return null;
+    if (!css.has(k)) { const o = { ok: false }; o.p = new Promise(r => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + f[3] + '&display=swap'; l.onload = () => { o.ok = true; r(); }; l.onerror = () => { css.delete(k); r(); }; document.head.append(l); }); css.set(k, o); }
+    return css.get(k);
+  }
+  async function fontReady(e) { const o = e.t === 't' && fontCss(e.ff); if (!o) return; await o.p; try { await document.fonts.load(fontOf(e), e.s || 'あ'); } catch { /* 端末の書体で代用 */ } lay.delete(e); boxes.delete(e); }
+  function wantFont(e) { const o = fontCss(e.ff); if (!o || waiting.has(e) || (o.ok && document.fonts.check(fontOf(e), e.s))) return; waiting.add(e); fontReady(e).then(() => onFont(e)); }
   const measure = (s, fs, b) => { mc.font = `${b ? 700 : 400} ${fs}px ${FONT}`; return mc.measureText(s).width; };
-  const fontOf = e => `${e.b ? 700 : 400} ${e.fs}px ${FONT}`;
+  const fontOf = e => `${e.b ? 700 : 400} ${e.fs}px ${fam(e.ff)[2]}`;
   function layoutText(e) {
     let r = lay.get(e);
     if (r) return r;
@@ -292,9 +310,8 @@ const Ink = (() => {
       if (e.k === 'hl') {
         c.save();
         if (isDark(paper)) c.globalAlpha = .4; else c.globalCompositeOperation = 'multiply';
-        c.strokeStyle = col; c.lineWidth = e.w; c.lineCap = e.sq ? 'butt' : 'round'; c.lineJoin = 'round'; c.stroke(P); c.restore();
-      } else if (variable(e)) { c.fillStyle = col; c.fill(P); }
-      else { c.strokeStyle = col; c.lineWidth = e.w; c.lineCap = c.lineJoin = 'round'; c.stroke(P); }
+        c.fillStyle = col; c.fill(P); c.restore();
+      } else { c.fillStyle = col; c.fill(P); }
     } else if (e.t === 'h') { c.save(); drawShape(c, e, resolve(e.c, paper), paper); c.restore(); }
     else if (e.t === 'i') {
       const im = getImg && getImg(e.b), q = e.q;
@@ -303,6 +320,7 @@ const Ink = (() => {
       if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, 1, 1); } else { c.fillStyle = '#8894a833'; c.fillRect(0, 0, 1, 1); }
       c.restore();
     } else if (e.t === 't') {
+      if (e.ff) wantFont(e);
       const L = layoutText(e);
       c.save(); c.translate(e.x, e.y); c.rotate(e.r || 0); c.font = fontOf(e); c.fillStyle = resolve(e.c, paper); c.textBaseline = 'middle'; c.textAlign = 'left';
       L.lines.forEach((s, i) => c.fillText(s, 0, (i + .5) * e.fs * 1.5));
@@ -436,5 +454,5 @@ const Ink = (() => {
     const a = Math.atan2(y2 - y1, x2 - x1), k = Math.round(a / (Math.PI / 4)) * Math.PI / 4, l = Math.hypot(x2 - x1, y2 - y1);
     return Math.abs(a - k) < .06 ? [x1, y1, x1 + l * Math.cos(k), y1 + l * Math.sin(k)] : [x1, y1, x2, y2];
   }
-  return { PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, compile, box, boxAll, hit, join, layoutText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
+  return { FONTS, fam, fontCss, fontReady, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, compile, box, boxAll, hit, join, layoutText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
 })();

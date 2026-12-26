@@ -2,7 +2,10 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0;overscroll-behavior:none}
+html,body{height:var(--vh,100%);margin:0;overscroll-behavior:none}
+/* iPadOS 26 以降は、画面上端に不透明な固定要素がないと内容にぼかしがかかる。何も描かない帯で防ぐ */
+#topband{position:fixed;top:0;left:0;right:0;height:max(12px,env(safe-area-inset-top));background-color:light-dark(#1f3fd1,#16246e);-webkit-background-clip:text;background-clip:text;pointer-events:none;z-index:2147483647}
+body:has(#ed:not([hidden])){background:var(--desk)}body:has(#ed:not([hidden])) #topband{background-color:light-dark(#ffffff,#23262d)}body:has(#ed.present) #topband{background-color:#0f1114}
 body{background:var(--bg);color:var(--ink);font:500 16px/1.55 var(--f);-webkit-text-size-adjust:100%}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #f2b705;outline-offset:2px}
@@ -70,7 +73,7 @@ input[type=text],input[type=search]{width:100%;height:48px;border:1.5px solid va
 .selmenu{position:absolute;display:flex;background:#17181c;border-radius:14px;padding:3px;max-width:calc(100% - 12px);overflow-x:auto;scrollbar-width:none;box-shadow:0 6px 20px #0005}.selmenu .btn{background:none;border:0;color:#fff;padding:0 13px;font-size:14px}.selmenu .btn.red{color:#ff9c9c}
 .txt{position:absolute;transform-origin:0 0;border:0;outline:1.5px dashed #1f3fd1;outline-offset:4px;border-radius:2px;background:none;padding:0;margin:0;resize:none;overflow:hidden;user-select:text;-webkit-user-select:text;display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 /* 授業モード */
-.present{background:#0f1114!important}.present #bar,.present #tools,.present #opts,.present #chip{display:none}
+.present{background:#0f1114!important;padding-top:env(safe-area-inset-top)}.present #bar,.present #tools,.present #opts,.present #chip{display:none}
 .dock{position:relative;order:3;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;background:#17181c;color:#fff;padding:5px 8px max(5px,env(safe-area-inset-bottom));--panel:#17181c;--act:#fff;--soft:#3d4350}
 .dock .grp{display:flex;align-items:center}.dock .ib{min-width:42px;padding:0 6px}.dock .sw{width:32px}.dock .sw i{width:21px;height:21px}#dPage{font-size:14px;font-weight:700;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
 .spot{position:absolute;inset:0;background:radial-gradient(circle var(--r) at var(--x) var(--y),#0000 98%,#000000c7 100%);touch-action:none;cursor:move}.spot i{position:absolute;left:calc(var(--x) + var(--r)*.707 - 22px);top:calc(var(--y) + var(--r)*.707 - 22px);width:44px;height:44px;touch-action:none;cursor:nwse-resize}.spot i::after{content:"";position:absolute;inset:12px;background:#fff;border-radius:50%}
@@ -81,6 +84,7 @@ input[type=range]{accent-color:var(--blue);height:44px;min-width:60px}
 /* 重なる部品 */
 .popback{position:fixed;inset:0;z-index:40}.pop{position:fixed;z-index:41;background:var(--panel);border-radius:16px;padding:10px;box-shadow:0 10px 36px #0005,0 0 0 1px var(--line);max-width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow-y:auto}
 .menu{display:grid;min-width:230px}.menu button{border:0;background:none;display:flex;align-items:center;gap:12px;min-height:46px;padding:0 12px;border-radius:10px;text-align:left}.menu button span{flex:1}.menu button:hover{background:var(--soft)}.menu .danger{color:var(--red)}.menu hr{border:0;border-top:1px solid var(--line);width:100%;margin:5px 0}
+.fonts{min-width:260px;max-height:50vh;overflow-y:auto}.fonts button span{font-size:19px}
 .grid8{display:grid;grid-template-columns:repeat(8,1fr)}.tog,.rng{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 6px}.tog span{flex:1}.tog input[type=checkbox]{width:24px;height:24px;accent-color:var(--blue)}.tog input[type=color]{width:56px;height:40px;border:0;background:none;padding:0}.rng input{flex:1}.rng output{width:36px;text-align:right;font-variant-numeric:tabular-nums}.note{font-size:14px;color:var(--sub);padding:6px}
 .back{position:fixed;inset:0;background:#0b0d1280;z-index:30;display:grid;place-items:center;padding:12px}
 .sheet{background:var(--panel);border-radius:22px;width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}.sheet.small{width:min(430px,100%)}.sheet.wide{width:min(820px,100%)}
