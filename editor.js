@@ -203,11 +203,15 @@ const Ed = (() => {
     sel = { i, p, ids, els, b: Ink.boxAll(els), m: null }; placeOver();
   }
   function dropSel() { if (sel) { if (sel.m) { hidden.clear(); refresh(sel.p, sel.b); } sel = null; placeOver(); drawLive(); } }
+  function refit(e, m) { // 枠や矢印は、引きのばした分だけ「横の長さ」「たての長さ」を変えて、文字がゆがまないようにする
+    const x = Math.hypot(m[0], m[1]), y = Math.hypot(m[2], m[3]); if (e.s !== 'mat' || Math.abs(x - y) < 1e-6 || !['w', 'h'].every(k => Mat.def(e.k)?.f?.some(f => f[0] === k))) return e;
+    const o = { ...Mat.def(e.k).o, ...e.o }, flat = Math.abs(e.q[1] - e.q[3]) < .5, [kx, ky] = flat ? [x, y] : [y, x]; return { ...e, o: { ...o, w: Math.round(o.w * kx), h: Math.round(o.h * ky) } };
+  }
   function lift() { if (!sel.m) { sel.m = [1, 0, 0, 1, 0, 0]; hidden = new Set(sel.ids); refresh(sel.p, sel.b); } }
   function bake() {
     const s = sel, m = s.m; if (!m) return;
     hidden.clear(); s.m = null;
-    const map = new Map(s.els.map(e => [e.id, Ink.xform(e, m)])), old = s.b, before = s.p.els;
+    const map = new Map(s.els.map(e => [e.id, refit(Ink.xform(e, m), m)])), old = s.b, before = s.p.els;
     s.els = [...map.values()]; s.b = Ink.boxAll(s.els); s.p.els = before.map(e => map.get(e.id) || e);
     setEls(s.p, s.p.els, Ink.join(old, s.b), true, before); placeOver(); drawLive();
   }
@@ -226,8 +230,8 @@ const Ed = (() => {
     if (txt) placeText();
     if (!sel) return;
     const m = sel.m, b = sel.b, i = sel.i, pts = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => toScr(i, ...(m ? Ink.ap(m, x, y) : [x, y])));
-    const w = (b[2] - b[0]) * cam.z, hh = (b[3] - b[1]) * cam.z, k = m ? Math.hypot(m[0], m[1]) : 1, a = m ? Math.atan2(m[1], m[0]) : 0;
-    const bx = h('div', { className: 'selbox' + (sel.turn ? ' turn' : ''), style: { left: pts[0][0] + 'px', top: pts[0][1] + 'px', width: w * k + 'px', height: hh * k + 'px', transform: `rotate(${a}rad)` } }, h('i', { className: 'hd scale', 'data-h': 'scale' }), h('i', { className: 'hd rot', 'data-h': 'rot' }));
+    const w = (b[2] - b[0]) * cam.z, hh = (b[3] - b[1]) * cam.z, k = m ? Math.hypot(m[0], m[1]) : 1, k2 = m ? Math.hypot(m[2], m[3]) : 1, a = m ? Math.atan2(m[1], m[0]) : 0;
+    const bx = h('div', { className: 'selbox' + (sel.turn ? ' turn' : ''), style: { left: pts[0][0] + 'px', top: pts[0][1] + 'px', width: w * k + 'px', height: hh * k2 + 'px', transform: `rotate(${a}rad)` } }, h('i', { className: 'hd scale', 'data-h': 'scale' }), h('i', { className: 'hd rot', 'data-h': 'rot' }), ...(sel.els.every(stretchy) ? [h('i', { className: 'hd sx', 'data-h': 'sx' }), h('i', { className: 'hd sy', 'data-h': 'sy' })] : []));
     over.append(bx); if (m) return;
     const one = sel.els.length === 1 && sel.els[0], mn = h('div', { className: 'selmenu', role: 'toolbar', 'aria-label': '選択したものの操作' },
       one && one.t === 't' ? btn('編集', () => { const e = one, ii = sel.i; dropSel(); startText(ii, e); }) : null, one && Ins.editable(one) ? btn(one.s === 'graph' ? '式と軸の設定' : '設定', () => Ins.edit(one)) : null, one && turnable(one) ? btn(sel.turn ? '回転を終える' : '向きを変える', () => { sel.turn = !sel.turn; placeOver(); }, sel.turn ? 'on' : '') : null,
@@ -239,6 +243,7 @@ const Ed = (() => {
     mn.style.left = Math.max(6, Math.min(SW - r.width - 6, (Math.min(...xs) + Math.max(...xs)) / 2 - r.width / 2)) + 'px';
     mn.style.top = Math.max(6, top > 6 ? top : Math.min(SH - r.height - 8, Math.max(...ys) + 22)) + 'px';
   }
+  const stretchy = e => e.t === 'h' && e.s !== 'solid' && e.s !== 'graph' && e.s !== 'axes' && (e.q.length !== 8 || e.s !== 'mat' || Math.abs(e.q[1] - e.q[3]) < .5 || Math.abs(e.q[0] - e.q[2]) < .5);
   const turnable = e => e.s === 'solid' || (e.s === 'graph' && e.dim === 3);
   async function saveSel() {
     const s = sel, k = 3, pad = 10, b = [s.b[0] - pad, s.b[1] - pad, s.b[2] + pad, s.b[3] + pad], c = h('canvas'); c.width = (b[2] - b[0]) * k; c.height = (b[3] - b[1]) * k;
@@ -381,6 +386,8 @@ const Ed = (() => {
       if (a.mode === 'turn') { const o = a.el0.s === 'solid' ? { yaw: .5, pitch: .32, ...a.el0.o } : { yaw: -.6, pitch: .42, ...a.el0.g }; sel.m = [1, 0, 0, 1, 0, 0]; sel.els = [Graph.turn(a.el0, o.yaw + (x - a.x) * .01, Math.max(-1.55, Math.min(1.55, o.pitch + (y - a.y) * .01)))]; return drawLive(); }
       if (a.mode === 'move') sel.m = [1, 0, 0, 1, px - a.s[0], py - a.s[1]];
       else if (a.mode === 'scale') { const d0 = Math.hypot(b[2] - b[0], b[3] - b[1]), k = Math.max(.08, ((px - b[0]) * (b[2] - b[0]) + (py - b[1]) * (b[3] - b[1])) / (d0 * d0)); sel.m = [k, 0, 0, k, b[0] - k * b[0], b[1] - k * b[1]]; }
+      else if (a.mode === 'sx') { const k = Math.max(8 / (b[2] - b[0]), (px - b[0]) / (b[2] - b[0])); sel.m = [k, 0, 0, 1, b[0] - k * b[0], 0]; }
+      else if (a.mode === 'sy') { const k = Math.max(8 / (b[3] - b[1]), (py - b[1]) / (b[3] - b[1])); sel.m = [1, 0, 0, k, 0, b[1] - k * b[1]]; }
       else { let t = Math.atan2(py - cy0, px - cx0) + Math.PI / 2; const q = Math.round(t / (Math.PI / 4)) * Math.PI / 4; if (Math.abs(t - q) < .06) t = q; const C = Math.cos(t), N = Math.sin(t); sel.m = [C, N, -N, C, cx0 - C * cx0 + N * cy0, cy0 - N * cx0 - C * cy0]; }
       placeOver(); return drawLive();
     }
@@ -472,11 +479,13 @@ const Ed = (() => {
   }
   function insert(e, w, hh) { // 見えている所の中央に入れて、選んだ状態にする
     const i = pi, p = P[i], k = Math.min(1, p.w * .9 / w, p.h * .9 / hh), [cx0, cy0] = toPage(i, SW / 2, SH / 2); w *= k; hh *= k;
-    const x = Math.max(10, Math.min(p.w - w - 10, cx0 - w / 2)), y = Math.max(10, Math.min(p.h - hh - 10, cy0 - hh / 2)), n = { ...e, id: Ink.uid(), ts: Date.now(), q: [x, y, x + w, y, x + w, y + hh, x, y + hh] };
+    let x = Math.max(10, Math.min(p.w - w - 10, cx0 - w / 2)), y = Math.max(10, Math.min(p.h - hh - 10, cy0 - hh / 2)); for (let t = 0; t < 12 && p.els.some(o => o.q && Math.hypot((o.q[0] + (o.q[4] ?? o.q[2]) - w) / 2 - x, (o.q[1] + (o.q[5] ?? o.q[3]) - hh) / 2 - y) < 8); t++) { x += 26; y += 26; } // 同じ所に重ねない
+    const n = { ...e, id: Ink.uid(), ts: Date.now(), q: [x, y, x + w, y, x + w, y + hh, x, y + hh] };
     if (present) { add(p, n); return; } add(p, n); setTool('lasso'); select(i, new Set([n.id]));
   }
   function swap(id, f) { if (sel && sel.ids.has(id)) return editSel(x => x.id === id ? f(x) : x); const p = P.find(x => x.els.some(e => e.id === id)); if (!p) return; const o = p.els.find(e => e.id === id), n = f(o); setEls(p, p.els.map(e => e === o ? n : e), Ink.join(Ink.box(o), Ink.box(n))); }
-  function stampAt(x, y) { const s = S.stamp.cur, e = Mat.make(s.k, s.o), [w, hh] = Mat.size(e), k = S.stamp.w / Math.max(w, hh), W = w * k, H = hh * k; e.w *= Math.max(.5, Math.min(2.5, k)); return { ...e, id: Ink.uid(), ts: Date.now(), q: [x - W / 2, y - H / 2, x + W / 2, y - H / 2, x + W / 2, y + H / 2, x - W / 2, y + H / 2] }; }
+  const stampEl = r => ({ ...Mat.make(r.k, r.o), ...(r.st ? { st: r.st } : {}), ...(r.c ? { c: r.c } : {}) });
+  function stampAt(x, y) { const e = stampEl(S.stamp.cur), [w, hh] = Mat.size(e), k = S.stamp.w / Math.max(w, hh), W = w * k, H = hh * k; e.w *= Math.max(.5, Math.min(2.5, k)); const t = (S.stamp.rot || 0) * Math.PI / 180, C = Math.cos(t), N = Math.sin(t), at = (u, v) => [x + u * C - v * N, y + u * N + v * C]; return { ...e, id: Ink.uid(), ts: Date.now(), q: [...at(-W / 2, -H / 2), ...at(W / 2, -H / 2), ...at(W / 2, H / 2), ...at(-W / 2, H / 2)] }; }
 
   /* ---- ツールバー ---- */
   const TOOLS = [['pen', 'ペン'], ['hl', '蛍光ペン'], ['eraser', '消しゴム'], ['lasso', '選択'], ['shape', '図形'], ['stamp', 'スタンプ'], ['text', 'テキスト'], ['tape', '目隠しテープ'], ['laser', 'レーザーポインター'], ['hand', '移動']];
@@ -502,14 +511,14 @@ const Ed = (() => {
     if (T === 'eraser') box.push(seg([['part', '部分'], ['whole', '線ごと']], S.er.mode, up(v => { S.er.mode = v; }), '消し方'), sep(), ...widths([8, 16, 34], S.er.w, up(v => { S.er.w = v; })), more('消しゴムの設定'));
     if (T === 'shape') box.push(...[['line', '直線'], ['arrow', '矢印'], ['rect', '四角'], ['ellipse', '円'], ['tri', '三角'], ['axes', '座標軸']].map(([s, l]) => h('button', { type: 'button', className: 'ib small', 'aria-label': l, title: l, 'aria-pressed': String(S.shape.s === s), onclick: () => up(() => { S.shape.s = s; })() }, icon(s))), S.shape.s[1] === ':' ? h('button', { type: 'button', className: 'btn', 'aria-pressed': 'true', onclick: () => Ins.picker('fig') }, S.shape.s[0] === 'p' ? Mat.PLANE[S.shape.s.slice(2)][0] : Graph.SOLIDS[S.shape.s.slice(2)][0]) : null, btn('図形・立体', () => Ins.picker('fig')), btn('グラフ', () => Ins.graphSheet()), sep(), ...swatches(S.pal, S.shape.c, up(v => { S.shape.c = v; }), true), sep(), ...widths([1.5, 2.5, 5], S.shape.w, up(v => { S.shape.w = v; })), more('図形の設定'));
     if (T === 'text') { const live2 = f => up(v => { f(S.text, v); if (txt) { txt.e = { ...txt.e }; f(txt.e, v); placeText(); txt.ta.focus({ preventScroll: true }); } }), cur = txt ? txt.e : S.text; box.push(...swatches(S.pal, cur.c, live2((t, v) => { t.c = v; }), true), sep(), seg([[14, '小'], [20, '中'], [30, '大'], [46, '特大']], cur.fs, live2((t, v) => { t.fs = v; }), '文字の大きさ'), seg([[false, '標準'], [true, '太字']], !!cur.b, live2((t, v) => { t.b = v; }), '文字の太さ'), sep(), h('button', { type: 'button', className: 'btn', onclick: e => fontPop(e.currentTarget, cur.ff, v => live2((t, x) => { t.ff = x; })(v), cur.fs, v => live2((t, x) => { t.fs = x; })(v)) }, '書体: ' + Ink.fam(cur.ff)[1])); }
-    if (T === 'stamp') box.push(...S.stamp.rec.map(r => h('button', { type: 'button', className: 'stb', 'aria-label': 'スタンプ ' + String(r.o.s || r.o.k || '').replace('\n', ''), 'aria-pressed': String(JSON.stringify(r) === JSON.stringify(S.stamp.cur)), onclick: () => up(() => { S.stamp.cur = r; })() }, stampIcon(r))), sep(), btn('一覧', () => Ins.picker('スタンプ')), btn('イラスト', () => Ins.picker('イラスト')), sep(), seg([[60, '小'], [100, '中'], [170, '大']], S.stamp.w, up(v => { S.stamp.w = v; }), '大きさ'), more('スタンプの設定'));
+    if (T === 'stamp') box.push(...S.stamp.rec.map(r => h('button', { type: 'button', className: 'stb', 'aria-label': 'スタンプ ' + String(r.o.s || r.o.k || '').replace('\n', ''), 'aria-pressed': String(JSON.stringify(r) === JSON.stringify(S.stamp.cur)), onclick: () => up(() => { S.stamp.cur = r; })() }, stampIcon(r))), sep(), btn('このスタンプの設定', () => Ins.matSheet(stampEl(S.stamp.cur), null, true)), btn('一覧', () => Ins.picker('スタンプ')), btn('イラスト', () => Ins.picker('イラスト')), sep(), seg([[60, '小'], [100, '中'], [170, '大']], S.stamp.w, up(v => { S.stamp.w = v; }), '大きさ'), more('スタンプの設定'));
     if (T === 'tape') box.push(...swatches(S.tpal, S.tape.c, up(v => { S.tape.c = v; }), true), sep(), ...widths([20, 30, 48], S.tape.w, up(v => { S.tape.w = v; })), sep(), btn('全部めくる', () => tapes(true)), btn('全部かくす', () => tapes(false)));
     if (T === 'lasso') box.push(btn('ページ全体を選択', () => select(pi, new Set(P[pi].els.map(e => e.id)))), clip ? btn('貼り付け', () => paste()) : h('span', { className: 'hint' }, '囲むか、タップで選択'));
     if (T === 'laser') box.push(seg([[true, '軌跡つき'], [false, '点だけ']], S.laser.trail, up(v => { S.laser.trail = v; }), 'レーザーの種類'), sep(), ...swatches(['#ff2d3f', '#19c95b', '#2a7bff'], S.laser.c, up(v => { S.laser.c = v; })), more('レーザーの設定'));
     if (T === 'hand') box.push(h('span', { className: 'hint' }, 'ドラッグで移動、ダブルタップで拡大'));
     o.replaceChildren(h('div', { className: 'in' }, box));
   }
-  function stampIcon(r) { const c = h('canvas', { width: 84, height: 84 }), e = Mat.make(r.k, r.o), [w, hh] = Mat.size(e), k = 76 / Math.max(w, hh), x = (84 - w * k) / 2, y = (84 - hh * k) / 2; Ink.drawEl(c.getContext('2d'), { ...e, w: 2, q: [x, y, x + w * k, y, x + w * k, y + hh * k, x, y + hh * k] }, 'white'); return c; }
+  function stampIcon(r) { const c = h('canvas', { width: 84, height: 84 }), e = stampEl(r), [w, hh] = Mat.size(e), k = 76 / Math.max(w, hh), x = (84 - w * k) / 2, y = (84 - hh * k) / 2; const go = () => { c.width = 84; Ink.drawEl(c.getContext('2d'), { ...e, w: 2, q: [x, y, x + w * k, y, x + w * k, y + hh * k, x, y + hh * k] }, 'white'); }; go(); Mat.ready(e)?.then(go); return c; }
   function tapes(open2) { const p = P[pi], t = p.els.filter(e => e.t === 'p'); if (!t.length) return toast('このページにテープはありません'); p.els = p.els.map(e => e.t === 'p' ? { ...e, o: open2 } : e); refresh(p, Ink.boxAll(t)); touch(p); }
   function fontPop(a, cur, fn, size, fsz) { // 書体の一覧。それぞれの書体で名前を表示する
     pop(a, h('div', { className: 'menu fonts' }, Ink.FONTS.map(([k, l, f]) => { Ink.fontCss(k); return h('button', { type: 'button', 'aria-pressed': String((cur || '') === k), onclick: () => { closePop(); fn(k); } }, h('span', { style: { 'font-family': f } }, l), (cur || '') === k ? icon('check') : null); })), fsz ? range('大きさ', 8, 120, 1, Math.round(size), fsz) : null);
@@ -522,7 +531,7 @@ const Ed = (() => {
     else if (T === 'eraser') pop(a, range('大きさ', 4, 80, 1, S.er.w, up(v => { S.er.w = v; re(); })), toggle('蛍光ペンだけ消す', S.er.hl, up(v => { S.er.hl = v; })), btn('このページを全部消す', () => { closePop(); const p = P[pi]; if (p.els.length) { setEls(p, [], null); refresh(p); toast('ページを消しました', '元に戻す', doUndo); } }, 'red wide'));
     else if (T === 'shape') pop(a, range('太さ', .6, 14, .2, S.shape.w, up(v => { S.shape.w = v; re(); })), toggle('中を塗る', S.shape.fl, up(v => { S.shape.fl = v; })), toggle('点線にする', S.shape.d, up(v => { S.shape.d = v; })), h('div', { className: 'btns' }, btn('図形・立体を選ぶ', () => { closePop(); Ins.picker('fig'); }), btn('グラフ', () => { closePop(); Ins.graphSheet(); }), btn('図・素材', () => { closePop(); Ins.picker(); })));
     else if (T === 'laser') pop(a, range('太さ', 1, 16, .5, S.laser.w, up(v => { S.laser.w = v; })), range('残る時間', .2, 10, .1, S.laser.life, up(v => { S.laser.life = v; }), '秒'), toggle('離すまで消さない', S.laser.hold, up(v => { S.laser.hold = v; })), toggle('光らせる', S.laser.glow, up(v => { S.laser.glow = v; })), h('label', { className: 'tog' }, h('span', {}, '好きな色'), h('input', { type: 'color', id: 'laserC', value: S.laser.c, oninput: e => { S.laser.c = e.target.value; saveSet(); } })));
-    else if (T === 'stamp') pop(a, range('大きさ', 20, 400, 2, S.stamp.w, up(v => { S.stamp.w = v; })), h('p', { className: 'note' }, 'タップした所に押せます。押したあとは「選択」で動かしたり消したりできます。'));
+    else if (T === 'stamp') pop(a, range('大きさ', 20, 400, 2, S.stamp.w, up(v => { S.stamp.w = v; re(); })), range('かたむき', -180, 180, 5, S.stamp.rot || 0, up(v => { S.stamp.rot = v; }), '°'), btn('文字や色を変える', () => { closePop(); Ins.matSheet(stampEl(S.stamp.cur), null, true); }, 'wide'), h('p', { className: 'note' }, 'タップした所に押せます。押したあとは「選択」で動かしたり消したりできます。'));
     else if (T === 'tape') pop(a, h('p', { className: 'note' }, '答えの上に貼ると隠せます。ペンや指でタップするとめくれます。'));
   }
   function bars() {
@@ -615,7 +624,7 @@ const Ed = (() => {
     if (txt) endText(); cancelAct(); dropSel(); if (replay) stopReplay(); if (present) { present = false; root.classList.remove('present'); dock?.remove(); spot?.remove(); curt?.remove(); clock?.stop(); dock = spot = curt = null; }
     closePop(); await flush(); note.last = pi; Store.saveNote(note, true); open = false; root.hidden = true; $('#lib').hidden = false; for (const c of caches.values()) c.cv.width = 0; caches.clear(); bgs.clear(); undo = []; redo = []; Lib.draw();
   }
-  Mat.onLoad = () => { if (open) for (const p of P) if (p.els.some(e => e.s === 'mat' && Mat.def(e.k)?.map)) refresh(p); };
+  Mat.onLoad = () => { if (open) for (const p of P) if (p.els.some(Mat.late)) refresh(p); };
   Ink.onFont = () => { if (open) for (const p of P) if (p.els.some(e => e.ff)) refresh(p); };
   new ResizeObserver(resize).observe(stage);
   addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAct(); flush(); } });

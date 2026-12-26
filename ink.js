@@ -125,7 +125,7 @@ const Ink = (() => {
     let b = boxes.get(e);
     if (b) return b;
     if (e.t === 's') b = ptsBox(e.p, 3, e.w * 1.4 + 1);
-    else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) + (e.s === 'axes' || e.s === 'graph' ? 30 : 2));
+    else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) * (e.st?.lw || 1) + (e.s === 'axes' || e.s === 'graph' ? 30 : 2));
     else if (e.t === 'p') b = ptsBox(e.q, 2, e.w / 2 + 2);
     else if (e.t === 'i') b = ptsBox(imgQuad(e), 2, 1);
     else b = ptsBox(textQuad(e), 2, 3);

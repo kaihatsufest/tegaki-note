@@ -55,10 +55,11 @@ function pop(anchor, ...kids) {
 }
 const menu = (anchor, items) => pop(anchor, h('div', { className: 'menu', role: 'menu' }, items.filter(Boolean).map(i => i === '-' ? h('hr') : h('button', { type: 'button', role: 'menuitem', className: i.danger ? 'danger' : '', onclick: () => { closePop(); i.fn(); } }, icon(i.i), h('span', {}, i.t), i.on ? icon('check') : null))));
 function sheet(title, body, actions, cls = '') {
+  $('#toast').hidden = true;
   let done;
   const back = h('div', { className: 'back', onclick: e => { if (e.target === back) close(); } }), prev = document.activeElement;
-  const close = v => { back.remove(); removeEventListener('keydown', key, true); prev?.focus?.({ preventScroll: true }); done && done(v); };
-  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = v => { if (popClose?.anchor && back.contains(popClose.anchor)) closePop(); back.remove(); removeEventListener('keydown', key, true); prev?.focus?.({ preventScroll: true }); done && done(v); };
+  const key = e => { if (e.key !== 'Escape' || $('.pop.num') || back !== [...document.querySelectorAll('.back')].pop()) return; e.stopPropagation(); if (popClose) return closePop(); close(); };
   back.append(h('div', { className: 'sheet ' + cls, role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', {}, h('h2', {}, title), ib('x', '閉じる', () => close())), h('div', { className: 'body' }, body), actions ? h('footer', {}, actions(close)) : null));
   document.body.append(back); addEventListener('keydown', key, true);
   return { close, el: back, done: new Promise(r => { done = r; }) };
@@ -72,7 +73,30 @@ function promptBox(title, value, ok = '保存') {
 }
 const seg = (opts, val, fn, label) => { const d = h('div', { className: 'seg', role: 'group', 'aria-label': label }); d.append(...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: e => { d.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); fn(v); } }, t))); return d; };
 const toggle = (label, val, fn) => { const c = h('input', { type: 'checkbox', checked: !!val, onchange: () => fn(c.checked) }); return h('label', { className: 'tog' }, h('span', {}, label), c); };
-const range = (label, min, max, step, val, fn, unit = '') => { const o = h('output', {}, val + unit), r = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(val), 'aria-label': label, oninput: () => { o.textContent = r.value + unit; fn(+r.value); } }); return h('label', { className: 'rng' }, h('span', {}, label), r, o); };
+/* 数値の入力: バー、−/＋ ボタン(押し続けると進む)、数字を押すと一覧(スクロール)と直接入力。opt: {fmt: 表示, parse: 読み取り, open: バーの外の値も入れられる, cls} */
+const stepper = (label, d, fn) => { let t = 0, was = 0; const stop = () => clearTimeout(t), b = h('button', { type: 'button', className: 'stp', 'aria-label': label, onclick: () => { if (Date.now() - was > 400) fn(); was = 0; } }, d < 0 ? '−' : '＋'); b.addEventListener('pointerdown', () => { let n = 0; const go = () => { if (!b.isConnected) return; if (n++) { fn(); was = Date.now(); } t = setTimeout(go, n === 1 ? 420 : n < 12 ? 110 : 45); }; stop(); go(); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, stop); return b; };
+const decs = s => { const m = String(s).split('.')[1]; return m ? Math.min(6, m.length) : 0; };
+function range(label, min, max, step, val, fn, unit = '', opt = {}) {
+  const d = Math.max(decs(step), decs(min)), fix = v => +(+v).toFixed(Math.max(d, 0)), show = v => (opt.fmt ? opt.fmt(v) : String(fix(v)).replace('-', '−')) + unit; let v = Number.isFinite(+val) ? +val : min;
+  const r = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(v), 'aria-label': label, oninput: () => set(+r.value, true) }), o = h('button', { type: 'button', className: 'val', title: '数字を選ぶ・入力する', 'aria-label': label + 'の数字を選ぶ' }, show(v));
+  const fill = () => r.style.setProperty('--p', (max > min ? Math.max(0, Math.min(1, (v - min) / (max - min))) * 100 : 0) + '%');
+  function set(x, own) { x = opt.open ? x : Math.max(min, Math.min(max, x)); if (!own) x = +x.toFixed(6); if (x === v && !own) return; v = x; if (!own) r.value = String(v); o.textContent = show(v); fill(); fn(v); }
+  const by = k => { const n = Math.round((v - min) / step + k * (Math.abs((v - min) / step - Math.round((v - min) / step)) > 1e-6 ? .5 : 1)); set(min + n * step); };
+  o.onclick = () => numPop(o, { label, min, max, step, v, show, opt, set }); o.addEventListener('wheel', e => { e.preventDefault(); by(e.deltaY < 0 ? 1 : -1); }, { passive: false }); fill();
+  const w = h('div', { className: 'rng ' + (opt.cls || '') }, h('span', {}, label), o, stepper(label + 'を減らす', -1, () => by(-1)), r, stepper(label + 'を増やす', 1, () => by(1))); w.set = set; return w;
+}
+function numPop(anchor, { label, min, max, step, v, show, opt, set }) { // 回して選ぶ一覧と、数字の直接入力
+  let s = step; while ((max - min) / s > 200) s *= s / step % 5 ? 5 : 2; const L = []; for (let i = 0; min + i * s <= max + s * 1e-6; i++) L.push(+(min + i * s).toFixed(6)); if (!L.some(x => Math.abs(x - v) < 1e-9) && v > min && v < max) { L.push(v); L.sort((a, b) => a - b); }
+  const near = () => L.reduce((a, x, i) => Math.abs(x - v) < Math.abs(L[a] - v) ? i : a, 0), H = 40, list = h('div', { className: 'whl', role: 'listbox', 'aria-label': label }, L.map(x => h('button', { type: 'button', role: 'option', onclick: () => { set(x); close(); } }, show(x)))), er = h('p', { className: 'err', role: 'alert' });
+  const inp = h('input', { type: 'text', inputmode: min < 0 || opt.parse ? 'text' : 'decimal', value: opt.raw ? opt.raw() : String(+(+v).toFixed(6)), 'aria-label': label + 'を数字で入力', autocomplete: 'off', autocapitalize: 'off', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } if (e.key === 'Escape') { e.stopPropagation(); close(); } } });
+  const ok = () => { const t = inp.value.trim().replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/−/g, '-'), x = opt.parse ? opt.parse(t) : t === '' ? NaN : +t; if (!Number.isFinite(x)) { er.textContent = '数字で入れてください'; return; } if (!opt.open && (x < min || x > max)) { er.textContent = `${show(min)}〜${show(max)} で入れてください`; return; } set(x); close(); };
+  const back = h('div', { className: 'popback top', onpointerdown: e => { e.preventDefault(); e.stopPropagation(); close(); } }), p = h('div', { className: 'pop num', role: 'dialog', 'aria-label': label }, h('b', {}, label), h('div', { className: 'whb' }, list), h('div', { className: 'rowf' }, inp, btn('決定', ok, 'main')), er), close = () => { clearTimeout(t); p.remove(); back.remove(); removeEventListener('keydown', esc, true); }, esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  let t = 0, live = false; list.addEventListener('scroll', () => { if (!live) return; clearTimeout(t); t = setTimeout(() => { const x = L[Math.max(0, Math.min(L.length - 1, Math.round(list.scrollTop / H)))]; mark(x); v = x; set(x); inp.value = opt.raw ? opt.raw() : String(x); }, 90); });
+  const mark = x => [...list.children].forEach((b, i) => b.setAttribute('aria-selected', String(L[i] === x)));
+  document.body.append(back, p); addEventListener('keydown', esc, true); const a = anchor.getBoundingClientRect(), r = p.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, a.left + a.width / 2 - r.width / 2)) + 'px'; p.style.top = (a.bottom + 8 + r.height < innerHeight - 8 ? a.bottom + 8 : Math.max(8, a.top - r.height - 8)) + 'px';
+  const i = near(); mark(L[i]); list.scrollTop = i * H; requestAnimationFrame(() => requestAnimationFrame(() => { live = true; }));
+}
+const select = (label, opts, val, fn) => { const s = h('select', { 'aria-label': label, onchange: () => fn(opts[s.selectedIndex][0]) }, opts.map(([v, t]) => h('option', { value: String(v) }, t))); s.selectedIndex = Math.max(0, opts.findIndex(x => x[0] === val)); return s; };
 function pickFile(accept, multiple, capture) {
   return new Promise(res => { const i = h('input', { type: 'file', accept, multiple: !!multiple, style: { display: 'none' } }); if (capture) i.setAttribute('capture', 'environment'); i.onchange = () => { res([...i.files]); i.remove(); }; i.addEventListener('cancel', () => { res([]); i.remove(); }); document.body.append(i); i.click(); });
 }
