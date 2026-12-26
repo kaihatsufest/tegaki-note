@@ -39,53 +39,6 @@ const Ink = (() => {
   const packEl = e => e.t === 's' ? { ...e, p: enc(e.p) } : e;
   const unpackEl = e => e.t === 's' && typeof e.p === 'string' ? { ...e, p: dec(e.p) } : e;
 
-  /* ---- 数式(関数グラフ用。eval は使わない) ---- */
-  const FN = { sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs, log: Math.log, ln: Math.log, exp: Math.exp, log10: Math.log10, log2: Math.log2, asin: Math.asin, acos: Math.acos, atan: Math.atan, floor: Math.floor };
-  function compile(src) {
-    let s = src.normalize('NFKC').replace(/\s+/g, '').replace(/^(y|f\(x\))=/i, '').toLowerCase()
-      .replace(/[×・]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/π/g, 'pi').replace(/√/g, 'sqrt').replace(/²/g, '^2').replace(/³/g, '^3');
-    let i = 0;
-    const fail = () => { throw new Error('式を読み取れませんでした'); };
-    const eat = c => s[i] === c && (i++, true);
-    function sum() {
-      let a = term();
-      for (;;) { if (eat('+')) { const l = a, r = term(); a = x => l(x) + r(x); } else if (eat('-')) { const l = a, r = term(); a = x => l(x) - r(x); } else return a; }
-    }
-    function term() {
-      let a = unary();
-      for (;;) {
-        if (eat('*')) { const l = a, r = unary(); a = x => l(x) * r(x); }
-        else if (eat('/')) { const l = a, r = unary(); a = x => l(x) / r(x); }
-        else if (i < s.length && /[a-z0-9.(|]/.test(s[i]) && !(s[i] === '|' && bars)) { const l = a, r = power(); a = x => l(x) * r(x); }
-        else return a;
-      }
-    }
-    function unary() { if (eat('-')) { const r = unary(); return x => -r(x); } eat('+'); return power(); }
-    function power() {
-      const b = atom();
-      if (eat('^')) { const e = unary(); return x => Math.pow(b(x), e(x)); }
-      return b;
-    }
-    let bars = 0;
-    function atom() {
-      if (eat('(')) { const keep = bars; bars = 0; const r = sum(); bars = keep; if (!eat(')')) fail(); return r; }
-      if (eat('|')) { bars++; const r = sum(); if (!eat('|')) fail(); bars--; return x => Math.abs(r(x)); }
-      const n = /^\d*\.?\d+/.exec(s.slice(i));
-      if (n) { i += n[0].length; const v = +n[0]; return () => v; }
-      for (const k of Object.keys(FN).sort((a, b) => b.length - a.length)) if (s.startsWith(k, i)) { i += k.length; const f = FN[k], a = s[i] === '(' ? atom() : power(); return x => f(a(x)); }
-      if (s.startsWith('pi', i)) { i += 2; return () => Math.PI; }
-      if (eat('x')) return x => x;
-      if (eat('e')) return () => Math.E;
-      fail();
-    }
-    const f = sum();
-    if (i < s.length) fail();
-    f(1);
-    return f;
-  }
-  const fnCache = new Map();
-  const fnOf = src => { if (!fnCache.has(src)) { let f; try { f = compile(src); } catch { f = null; } fnCache.set(src, f); } return fnCache.get(src); };
-
   /* ---- 筆跡 → Path2D ---- */
   const paths = new WeakMap(), boxes = new WeakMap();
   const half = (e, pr) => e.k === 'brush' ? e.w * (.12 + 1.15 * Math.pow(pr, 1.25)) : e.w * (.22 + .62 * pr);
@@ -172,7 +125,7 @@ const Ink = (() => {
     let b = boxes.get(e);
     if (b) return b;
     if (e.t === 's') b = ptsBox(e.p, 3, e.w * 1.4 + 1);
-    else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) + (e.s === 'axes' || e.s === 'graph' ? 16 : 2));
+    else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) + (e.s === 'axes' || e.s === 'graph' ? 30 : 2));
     else if (e.t === 'p') b = ptsBox(e.q, 2, e.w / 2 + 2);
     else if (e.t === 'i') b = ptsBox(imgQuad(e), 2, 1);
     else b = ptsBox(textQuad(e), 2, 3);
@@ -256,45 +209,11 @@ const Ink = (() => {
     c.strokeStyle = col; c.fillStyle = col; c.lineWidth = e.w; c.lineCap = c.lineJoin = 'round';
     c.setLineDash(e.d ? [e.w * 3, e.w * 3] : []);
     if (e.s === 'arrow') return arrow(c, q[0], q[1], q[2], q[3], e.w), c.setLineDash([]);
-    if (e.s === 'axes' || e.s === 'graph') {
-      c.setLineDash([]);
-      const g = e.g || { x0: -5, x1: 5, y0: -5, y1: 5 }, X = x => (x - g.x0) / (g.x1 - g.x0), Y = y => 1 - (y - g.y0) / (g.y1 - g.y0), clamp = v => Math.max(0, Math.min(1, v));
-      const ink = resolve('ink', paper), ox = clamp(X(0)), oy = clamp(Y(0));
-      c.strokeStyle = c.fillStyle = e.s === 'axes' ? col : ink;
-      const lw = e.s === 'axes' ? e.w : 1.6;
-      const step = r => { const t = r / 8, m = Math.pow(10, Math.floor(Math.log10(t))); return [1, 2, 5, 10].map(k => k * m).find(k => k >= t); };
-      const sx = step(g.x1 - g.x0), sy = step(g.y1 - g.y0);
-      c.lineWidth = .7; c.globalAlpha = .22; c.beginPath();
-      for (let x = Math.ceil(g.x0 / sx) * sx; x <= g.x1 + 1e-9; x += sx) { c.moveTo(...at(q, X(x), 0)); c.lineTo(...at(q, X(x), 1)); }
-      for (let y = Math.ceil(g.y0 / sy) * sy; y <= g.y1 + 1e-9; y += sy) { c.moveTo(...at(q, 0, Y(y))); c.lineTo(...at(q, 1, Y(y))); }
-      c.stroke(); c.globalAlpha = 1; c.lineWidth = lw;
-      arrow(c, ...at(q, 0, oy), ...at(q, 1.02, oy), lw); arrow(c, ...at(q, ox, 1), ...at(q, ox, -.02), lw);
-      const size = Math.hypot(q[2] - q[0], q[3] - q[1]), fs = Math.max(8, Math.min(15, size / 24));
-      c.font = `italic ${fs * 1.25}px Georgia,serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      let t = at(q, 1.02, oy); c.fillText('x', t[0] + 2, t[1] + fs * 1.2);
-      t = at(q, ox, -.02); c.fillText('y', t[0] + fs * 1.1, t[1] + 2);
-      t = at(q, ox, oy); c.fillText('O', t[0] - fs * .8, t[1] + fs * .9);
-      if (e.s === 'graph') {
-        c.font = `${fs * .82}px ${FONT}`;
-        const lab = v => String(+v.toFixed(6));
-        for (let x = Math.ceil(g.x0 / sx) * sx; x < g.x1 - sx * .3; x += sx) if (Math.abs(x) > 1e-9) { t = at(q, X(x), oy); c.fillText(lab(x), t[0], t[1] + fs * .9); }
-        for (let y = Math.ceil(g.y0 / sy) * sy; y < g.y1 - sy * .3; y += sy) if (Math.abs(y) > 1e-9) { t = at(q, ox, Y(y)); c.textAlign = 'right'; c.fillText(lab(y), t[0] - 5, t[1]); }
-        const f = fnOf(e.f);
-        if (f) {
-          c.save(); c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(q[2], q[3]); c.lineTo(q[4], q[5]); c.lineTo(q[6], q[7]); c.clip();
-          c.strokeStyle = col; c.lineWidth = e.w; c.beginPath();
-          let pen = false, ly = 0; const N = 600, span = g.y1 - g.y0;
-          for (let i = 0; i <= N; i++) {
-            const x = g.x0 + (g.x1 - g.x0) * i / N, y = f(x);
-            if (!isFinite(y) || (pen && Math.abs(y - ly) > span * 1.5)) { pen = false; if (!isFinite(y)) continue; }
-            const pt = at(q, X(x), Math.max(-3, Math.min(4, Y(y))));
-            pen ? c.lineTo(...pt) : c.moveTo(...pt); pen = true; ly = y;
-          }
-          c.stroke(); c.restore();
-        }
-      }
-      return;
-    }
+    if (e.s === 'graph') return c.setLineDash([]), e.dim === 3 ? Graph.draw3(c, e, paper) : Graph.draw2(c, e, paper);
+    if (e.s === 'axes') return Graph.draw2(c, { ...e, g: { x0: -5, x1: 5, y0: -5, y1: 5, num: false, col: e.c, lw: e.w } }, paper); // 以前の座標軸
+    if (e.s === 'solid') return c.setLineDash([]), Graph.drawSolid(c, e, paper);
+    if (e.s === 'mat') return c.setLineDash([]), Mat.draw(c, e, paper);
+    if (e.s === 'curve') return c.setLineDash([]), Graph.line(c, q, e.w, col, e.d);
     c.beginPath();
     if (e.s === 'ellipse') {
       const m = at(q, .5, .5), ux = (q[2] - q[0]) / 2, uy = (q[3] - q[1]) / 2, vx = (q[6] - q[0]) / 2, vy = (q[7] - q[1]) / 2;
@@ -363,7 +282,7 @@ const Ink = (() => {
     if (e.t === 's') { const o = []; for (let i = 0; i < e.p.length; i += 3) o.push(e.p[i], e.p[i + 1]); return o; }
     if (e.t === 'i') return dens(imgQuad(e), true);
     if (e.t === 't') return dens(textQuad(e), true);
-    return dens(e.s === 'line' || e.s === 'arrow' || e.t === 'p' || e.s === 'path' ? e.q : e.q, !(e.t === 'p' || e.s === 'line' || e.s === 'arrow' || e.s === 'path'));
+    return dens(e.q, !(e.t === 'p' || ['line', 'arrow', 'path', 'curve'].includes(e.s)));
   }
   function dens(q, closed) {
     const o = [], n = q.length / 2;
@@ -382,8 +301,9 @@ const Ink = (() => {
     if (e.t === 'i') return inPoly(x, y, imgQuad(e));
     if (e.t === 't') return inPoly(x, y, textQuad(e));
     if (e.t === 'p') return segD(x, y, ...e.q) < r + e.w / 2;
-    if (e.s === 'graph' || e.s === 'axes') return inPoly(x, y, e.q);
-    const s = e.s === 'ellipse' ? ellipsePts(e.q) : dens(e.q, !['line', 'arrow', 'path'].includes(e.s));
+    if (['graph', 'axes', 'mat'].includes(e.s)) return inPoly(x, y, e.q);
+    if (e.s === 'solid') { const s = Graph.solid(e); for (const L of [...s.vis, ...s.hid]) for (let i = 1; i < L.length; i++) if (segD(x, y, ...at(e.q, ...L[i - 1]), ...at(e.q, ...L[i])) < r + e.w / 2) return true; return !!e.fl && inPoly(x, y, e.q); }
+    const s = e.s === 'ellipse' ? ellipsePts(e.q) : dens(e.q, !['line', 'arrow', 'path', 'curve'].includes(e.s));
     for (let i = 2; i < s.length; i += 2) if (segD(x, y, s[i - 2], s[i - 1], s[i], s[i + 1]) < r + e.w / 2) return true;
     return !!e.fl && inPoly(x, y, s);
   }
@@ -415,6 +335,36 @@ const Ink = (() => {
     }
     const o = []; keep.forEach((v, i) => v && o.push(p[i * 2], p[i * 2 + 1])); return o;
   }
+  /* 開いた曲線: 1〜6 次の多項式、横向きの放物線、円弧に当てはめる */
+  function polyfit(x, y, n) {
+    const m = n + 1, A = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+    for (let i = 0; i < x.length; i++) { const t = [1]; for (let k = 1; k <= n; k++) t.push(t[k - 1] * x[i]); for (let r = 0; r < m; r++) { for (let c = 0; c < m; c++) A[r][c] += t[r] * t[c]; A[r][m] += t[r] * y[i]; } }
+    for (let i = 0; i < m; i++) { let b = i; for (let r = i + 1; r < m; r++) if (Math.abs(A[r][i]) > Math.abs(A[b][i])) b = r; [A[i], A[b]] = [A[b], A[i]]; if (Math.abs(A[i][i]) < 1e-12) return null; for (let r = 0; r < m; r++) if (r !== i) { const f = A[r][i] / A[i][i]; for (let c = i; c <= m; c++) A[r][c] -= f * A[i][c]; } }
+    const a = A.map((r, i) => r[m] / r[i]); return t => { let v = 0; for (let k = n; k >= 0; k--) v = v * t + a[k]; return v; };
+  }
+  function even(p, n) { // 同じ間隔の点に直す
+    const L = [0]; for (let i = 2; i < p.length; i += 2) L.push(L[L.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); const T = L[L.length - 1], o = []; let j = 0;
+    for (let i = 0; i <= n; i++) { const d = T * i / n; while (j < L.length - 2 && L[j + 1] < d) j++; const t = (d - L[j]) / (L[j + 1] - L[j] || 1); o.push(p[j * 2] + (p[j * 2 + 2] - p[j * 2]) * t, p[j * 2 + 1] + (p[j * 2 + 3] - p[j * 2 + 1]) * t); } return o;
+  }
+  function fitCurve(p, dg) {
+    const q = even(p, 90), X = [], Y = []; for (let i = 0; i < q.length; i += 2) { X.push(q[i]); Y.push(q[i + 1]); } let best = null;
+    const mono = a => { const s = Math.sign(a[a.length - 1] - a[0]); let b = 0, m = a[0]; for (const v of a) { m = s > 0 ? Math.max(m, v) : Math.min(m, v); b = Math.max(b, s * (m - v)); } return b < dg * .03; };
+    const tryFit = (u, v, max, flip) => { const a = Math.min(u[0], u[90]), b = Math.max(u[0], u[90]); if (b - a < dg * .15) return; const x = u.map(t => (t - a) / (b - a) * 2 - 1);
+      for (let n = 2; n <= max; n++) { const f = polyfit(x, v, n); if (!f) break; let e = 0; for (let i = 0; i < x.length; i++) { const d = 1e-3, k = (f(x[i] + d) - f(x[i] - d)) / (2 * d) * 2 / (b - a); e += ((f(x[i]) - v[i]) ** 2) / (1 + k * k); } e = Math.sqrt(e / x.length) / dg; const sc = e + (n - 2) * .0035; if (!best || sc < best.sc) { const o = []; for (let i = 0; i <= 80; i++) { const t = -1 + i / 40, U = a + (t + 1) / 2 * (b - a); flip ? o.push(f(t), U) : o.push(U, f(t)); } best = { sc, e, q: o, n }; } if (e < .006) break; } };
+    if (mono(X)) tryFit(X, Y, 6, false); if (mono(Y)) tryFit(Y, X, 2, true);
+    let sx = 0, sy = 0, a = 0, b = 0, c = 0, d = 0, g = 0; const N = X.length; X.forEach((x, i) => { sx += x / N; sy += Y[i] / N; }); X.forEach((x, i) => { const u = x - sx, v = Y[i] - sy, z = u * u + v * v; a += u * u; b += u * v; c += v * v; d += u * z / 2; g += v * z / 2; }); // 円弧
+    const D = a * c - b * b; if (Math.abs(D) > 1e-6) { const u = (d * c - g * b) / D, v = (a * g - b * d) / D, r = Math.sqrt(u * u + v * v + (a + c) / N); let e = 0; X.forEach((x, i) => { e += (Math.hypot(x - sx - u, Y[i] - sy - v) - r) ** 2; }); e = Math.sqrt(e / N) / dg; if (r < dg * 1.4 && e < .02 && (!best || e < best.sc)) { let t = Math.atan2(Y[0] - sy - v, X[0] - sx - u); const o = []; let T = 0, w = t; X.forEach((x, i) => { let k = Math.atan2(Y[i] - sy - v, x - sx - u); while (k - w > Math.PI) k -= Math.PI * 2; while (k - w < -Math.PI) k += Math.PI * 2; w = k; }); T = w - t; for (let i = 0; i <= 60; i++) o.push(sx + u + r * Math.cos(t + T * i / 60), sy + v + r * Math.sin(t + T * i / 60)); best = { e, sc: e, q: o }; } }
+    return best;
+  }
+  function regular(p, cx, cy, star) { // 正多角形・星に一番近い形
+    const q = even(p, 144).slice(0, -2), M = q.length / 2; let ax = 0, ay = 0, ar = 0; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) { const k = q[j] * q[i + 1] - q[i] * q[j + 1]; ar += k; ax += (q[j] + q[i]) * k; ay += (q[j + 1] + q[i + 1]) * k; } if (Math.abs(ar) < 1) return null; ax /= 3 * ar; ay /= 3 * ar;
+    const T = [], R = []; for (let i = 0; i < q.length; i += 2) { T.push(Math.atan2(q[i + 1] - ay, q[i] - ax)); R.push(Math.hypot(q[i] - ax, q[i + 1] - ay)); } const mean = R.reduce((a, b) => a + b) / M; let best = null;
+    const test = (n, kind, f) => { const w = Math.PI * 2 / n; for (let s = 0; s < 36; s++) { const off = w * s / 36; let r = 0, k = 0; const F = T.map(t => { let a = (t - off) % w; if (a < 0) a += w; return f(a, w); }); F.forEach((v, i) => { r += v * R[i]; k += v * v; }); r /= k; let e = 0; F.forEach((v, i) => { e += (v * r - R[i]) ** 2; }); e = Math.sqrt(e / M) / mean; if (!best || e < best.e) best = { e, n, r, off, kind }; } };
+    for (let n = 3; n <= 8; n++) test(n, 'poly', (a, w) => Math.cos(w / 2) / Math.cos(a - w / 2)); let circ = 0; R.forEach(r => { circ += (r - mean) ** 2; });
+    if (star) { const k = .382, w = Math.PI / 5, sx = Math.cos(w) * k - 1, sy = Math.sin(w) * k; test(5, 'star', (a, W) => { const b = Math.min(a, W - a); return sy / (sy * Math.cos(b) - sx * Math.sin(b)); }); }
+    best.circ = Math.sqrt(circ / M) / mean; best.x = ax; best.y = ay; return best;
+  }
+  function regPts(g) { let off = g.off; const w = Math.PI * 2 / g.n; for (const base of [-Math.PI / 2, Math.PI / 2, 0]) for (const h of g.n === 4 ? [0, w / 2] : [0]) { let d = (off - base - h) % w; if (d > w / 2) d -= w; if (d < -w / 2) d += w; if (Math.abs(d) < .13) { off = base + h; break; } } const o = []; for (let i = 0; i < g.n; i++) { o.push(g.x + g.r * Math.cos(off + w * i), g.y + g.r * Math.sin(off + w * i)); if (g.kind === 'star') o.push(g.x + g.r * .382 * Math.cos(off + w * (i + .5)), g.y + g.r * .382 * Math.sin(off + w * (i + .5))); } return o; }
   function recognize(p3) {
     const p = []; for (let i = 0; i < p3.length; i += 3) p.push(p3[i], p3[i + 1]);
     const n = p.length / 2, b = ptsBox(p, 2, 0), w = b[2] - b[0], h = b[3] - b[1], dg = Math.hypot(w, h);
@@ -424,8 +374,10 @@ const Ink = (() => {
     if (gap > len * .22) {
       let dev = 0; for (let i = 0; i < L; i += 2) dev = Math.max(dev, segD(p[i], p[i + 1], p[0], p[1], p[L - 2], p[L - 1]));
       if (dev < gap * .09) return { s: 'line', q: snapLine(p[0], p[1], p[L - 2], p[L - 1]) };
-      const r = rdp(p, dg * .06);
-      return r.length <= 8 && r.length >= 6 ? { s: 'path', q: r } : null;
+      const r = rdp(p, dg * .045), f = fitCurve(p, dg); let pe = 0;
+      if (r.length <= 12) { const e = even(p, 90); for (let i = 0; i < e.length; i += 2) { let d = 1e9; for (let k = 2; k < r.length; k += 2) d = Math.min(d, segD(e[i], e[i + 1], r[k - 2], r[k - 1], r[k], r[k + 1])); pe += d * d / 91; } pe = Math.sqrt(pe) / dg; } else pe = 1;
+      if (f && f.sc < .03 && f.sc < pe * 1.15) return { s: 'curve', q: f.q };
+      return r.length <= 12 && r.length >= 6 && pe < .02 ? { s: 'path', q: r } : f && f.e < .03 ? { s: 'curve', q: f.q } : null;
     }
     const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; let err = 0;
     for (let i = 0; i < L; i += 2) err += Math.abs(Math.hypot((p[i] - cx) / (w / 2 || 1), (p[i + 1] - cy) / (h / 2 || 1)) - 1);
@@ -442,7 +394,12 @@ const Ink = (() => {
         if (near || segD(r[i * 2], r[i * 2 + 1], r[A * 2], r[A * 2 + 1], r[B * 2], r[B * 2 + 1]) < dg * .06) { r.splice(i * 2, 2); ch = true; break; }
       }
     }
-    if (r.length === 6 && err > .1) return { s: 'tri', q: r };
+    { let tw = 0; const e = even(p, 72); for (let i = 4; i < e.length; i += 2) { let d = Math.atan2(e[i + 1] - e[i - 1], e[i] - e[i - 2]) - Math.atan2(e[i - 1] - e[i - 3], e[i - 2] - e[i - 4]); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; tw += d; }
+      const s = rdp(ro, dg * .1).slice(0, -2); if (Math.abs(tw) > 9.8 && Math.abs(tw) < 14.5 && s.length === 10) { let sx = 0, sy = 0; for (let i = 0; i < 10; i += 2) { sx += s[i] / 5; sy += s[i + 1] / 5; } let R = 0; for (let i = 0; i < 10; i += 2) R += Math.hypot(s[i] - sx, s[i + 1] - sy) / 5; const g = regPts({ kind: 'poly', n: 5, x: sx, y: sy, r: R, off: Math.atan2(s[1] - sy, s[0] - sx) }); return { s: 'poly', q: [0, 2, 4, 1, 3].flatMap(i => [g[i * 2], g[i * 2 + 1]]) }; } } // 一筆書きの星
+    const g = regular(p, cx, cy, true); if (g && (g.kind === 'star' ? g.e < .13 && g.circ > .16 : g.n >= 5 ? g.e < .052 && g.e < g.circ * .74 && err > .022 : g.n === 3 ? g.e < .075 && g.circ > .12 : g.e < .06 && g.circ > .08 && Math.abs(((g.off % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2) - Math.PI / 4) > .13)) { const q = regPts(g); return { s: g.n === 3 ? 'tri' : 'poly', q }; }
+    if (r.length === 6 && err > .1) { // 直角に近い角は直角にする
+      for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, k = (i + 2) % 3, V = n => [r[n * 2] - r[i * 2], r[n * 2 + 1] - r[i * 2 + 1]], a = V(j), b2 = V(k), t = Math.atan2(a[0] * b2[1] - a[1] * b2[0], a[0] * b2[0] + a[1] * b2[1]); if (Math.abs(Math.abs(t) - Math.PI / 2) < .1) { const l1 = Math.hypot(...a), l2 = Math.hypot(...b2); let u = Math.atan2(a[1], a[0]); const sn = Math.round(u / (Math.PI / 2)) * Math.PI / 2; if (Math.abs(u - sn) < .12) u = sn; const w2 = u + Math.sign(t) * Math.PI / 2; r = [r[i * 2], r[i * 2 + 1], r[i * 2] + l1 * Math.cos(u), r[i * 2 + 1] + l1 * Math.sin(u), r[i * 2] + l2 * Math.cos(w2), r[i * 2 + 1] + l2 * Math.sin(w2)]; break; } }
+      return { s: 'tri', q: r }; }
     if (err > .085 && r.length === 8) {
       let area = 0; for (let i = 0, j = 6; i < 8; j = i, i += 2) area += (r[j] * r[i + 1] - r[i] * r[j + 1]) / 2;
       return Math.abs(area) > w * h * .8 ? { s: 'rect', q: quad(b[0], b[1], w, Math.abs(w - h) < dg * .06 ? w : h) } : { s: 'poly', q: r };
@@ -454,5 +411,5 @@ const Ink = (() => {
     const a = Math.atan2(y2 - y1, x2 - x1), k = Math.round(a / (Math.PI / 4)) * Math.PI / 4, l = Math.hypot(x2 - x1, y2 - y1);
     return Math.abs(a - k) < .06 ? [x1, y1, x1 + l * Math.cos(k), y1 + l * Math.sin(k)] : [x1, y1, x2, y2];
   }
-  return { FONTS, fam, fontCss, fontReady, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, compile, box, boxAll, hit, join, layoutText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
+  return { FONTS, fam, fontCss, fontReady, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
 })();

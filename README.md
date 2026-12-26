@@ -5,3 +5,5 @@
 iPhone / iPad では、Safari でアプリのページを開き、「共有」から「ホーム画面に追加」を選ぶと入れられます。一度開けば通信なしでも使えます。
 
 `lib/` の pdf.js は Apache-2.0、pdf-lib は MIT ライセンスです。
+
+地図と音楽記号の出典とライセンスは `lib/LICENSES.txt` にあります。

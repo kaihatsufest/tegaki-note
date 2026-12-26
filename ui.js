@@ -29,6 +29,7 @@ const ICONS = {
   star: '<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8z"/>', starf: '<path fill="currentColor" d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8z"/>', mark: '<path d="M7 3.500h10v17l-5-4-5 4z"/>', markf: '<path fill="currentColor" d="M7 3.500h10v17l-5-4-5 4z"/>',
   folder: '<path d="M3 6.500a1.500 1.500 0 011.500-1.500H9l2.200 2.500h8.300A1.500 1.500 0 0121 9v9.500a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 18.500z"/>', trash: '<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', search: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>', book: '<path d="M5 3.500h13.500v17H5zM8.500 3.500v17"/>',
   copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 8.500v-3a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h3"/>', check: '<path d="M5 12.500l4.500 4.500L19 7"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  cube: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>', stamp: '<path d="M9 14.500c0-3-2-4-2-7a5 5 0 0110 0c0 3-2 4-2 7zM4.500 14.500h15v4h-15zM4.500 21.500h15"/>', kit: '<path d="M12 3l4 7H8z"/><circle cx="7" cy="17" r="3.700"/><path d="M13.500 13.500h7v7h-7z"/>', turn: '<path d="M4 12a8 8 0 0113.500-5.800L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.500 5.800L4 15.500M4 20v-4.500h4.500"/>',
   line: '<path d="M4 20L20 4"/>', arrow: '<path d="M4 20L20 4M11 4h9v9"/>', rect: '<rect x="4" y="6" width="16" height="12"/>', ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>', tri: '<path d="M12 4l9 16H3z"/>', axes: '<path d="M12 21V3M3 12h18M9.500 5.500L12 3l2.500 2.500M18.500 9.500L21 12l-2.500 2.500"/>', paste: '<path d="M8 5H5v16h14V5h-3"/><rect x="8" y="3" width="8" height="4" rx="1"/>'
 };
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[n]; return s; };
@@ -132,6 +133,7 @@ function getImg(id, ready) {
 }
 async function renderPage(page, scale, opt = {}) { // 書き出し・サムネイル用
   await Promise.all(page.els.filter(e => e.t === 't' && e.ff).map(Ink.fontReady));
+  await Promise.all(page.els.map(e => Mat.ready(e)));
   await Promise.all(page.els.filter(e => e.t === 'i').map(e => (getImg(e.b), images.get(e.b).p)));
   const cv = h('canvas'); cv.width = Math.round(page.w * scale); cv.height = Math.round(page.h * scale);
   const c = cv.getContext('2d'); c.scale(cv.width / page.w, cv.height / page.h);
@@ -181,7 +183,7 @@ async function exportPdf(note, ids, progress) {
 /* ---- バックアップ ---- */
 const b64 = async b => { const a = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return btoa(s); };
 async function makeBackup(notes) {
-  const o = { app: 'tegaki-note', v: 1, folders: Store.live('f'), notes: [], pages: [], blobs: {} };
+  const o = { app: 'tegaki-note', v: 1, folders: Store.live('f'), notes: [], pages: [], blobs: {}, mine: (await Store.get('kv', 'mine') || []).map(m => ({ n: m.n, els: m.els.map(Ink.packEl) })) };
   for (const n of notes) {
     o.notes.push(n);
     for (const r of n.pages) { const p = await Store.getPage(r.id); if (!p) continue; o.pages.push(Store.pack(p)); for (const b of Store.blobsOf(p)) if (!o.blobs[b]) { const d = await Store.getBlob(b); if (d) o.blobs[b] = { t: d.type, d: await b64(d) }; } }
@@ -196,5 +198,6 @@ async function readBackup(text) { // 既存のノートは上書きせず、別�
   for (const f of o.folders || []) if (names.has(f.title)) map[f.id] = names.get(f.title); else if (o.notes.some(n => n.folder === f.id)) await Store.saveNote({ ...f, id: id(f.id) });
   for (const p of o.pages) { const q = Store.unpack(p); q.id = id(p.id); q.note = id(p.note); if (q.bg.b) q.bg = { ...q.bg, b: id(q.bg.b) }; q.els = q.els.map(e => e.t === 'i' ? { ...e, b: id(e.b) } : e); await Store.put('pages', Store.pack(q)); }
   for (const n of o.notes) await Store.saveNote({ ...n, id: id(n.id), gone: [], folder: n.folder ? map[n.folder] || null : null, pages: n.pages.map(p => ({ ...p, id: id(p.id) })) }, true);
+  if (Array.isArray(o.mine) && o.mine.length) { const l = await Store.get('kv', 'mine') || [], had = new Set(l.map(m => m.n + m.els.length)); await Store.put('kv', [...l, ...o.mine.map(m => ({ n: m.n, els: m.els.map(Ink.unpackEl) })).filter(m => !had.has(m.n + m.els.length))], 'mine'); }
   return o.notes.length;
 }
