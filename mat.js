@@ -370,5 +370,5 @@ const Mat = (() => {
   const wait = e => DEF[e.k]?.map && !maps ? loadMaps().catch(() => { mapP = null; }) : DEF[e.k]?.lazy && !ills ? loadIll().catch(() => {}) : undefined;
   const ready = e => { if (e.s !== 'mat') return; const w = wait(e), f = e.st?.ff && Ink.fontReady({ t: 't', ff: e.st.ff, fs: 20, s: JSON.stringify(e.o) }); return w || f ? Promise.all([w, f]) : undefined; };
   const late = e => e.s === 'mat' && (DEF[e.k]?.map || DEF[e.k]?.lazy);
-  return { PLANE, unit, place, GROUPS, list, def: k => DEF[k], size: sizeOf, make, draw, ready, late, parts, loadIll, get ills() { return ills; }, notes, set onLoad(f) { onLoad = f; } };
+  return { kit: { add, sect: (g, s) => { G = g; SUB = s; }, lines, pairsT, num, reg, rr, sz, SERIF, KYO, rad, f1 }, PLANE, unit, place, GROUPS, list, def: k => DEF[k], size: sizeOf, make, draw, ready, late, parts, loadIll, get ills() { return ills; }, notes, set onLoad(f) { onLoad = f; } };
 })();

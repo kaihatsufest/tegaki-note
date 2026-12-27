@@ -245,9 +245,9 @@ const Graph = (() => {
   }
   const ring = (n, r, z, off = 0) => Array.from({ length: n }, (_, i) => { const a = (i + off) / n * Math.PI * 2; return [r * Math.cos(a), r * Math.sin(a), z]; }), PH = (1 + Math.sqrt(5)) / 2, pm = [-1, 1];
   const SOLIDS = {
-    cube: ['立方体', () => ({ v: pm.flatMap(x => pm.flatMap(y => pm.map(z => [x, y, z]))) })], cuboid: ['直方体', o => ({ v: pm.flatMap(x => pm.flatMap(y => pm.map(z => [x * (o.a || 1.6), y, z * (o.h || .9)]))) })],
-    prism: ['角柱', o => ({ v: [...ring(o.n || 3, 1, -(o.h || 1.1)), ...ring(o.n || 3, 1, o.h || 1.1)] })], pyramid: ['角錐', o => ({ v: [...ring(o.n || 4, 1.1, -.9, .5), [0, 0, -.9 + (o.h || 1) * 2]] })], frustum: ['角錐台', o => ({ v: [...ring(o.n || 4, 1.2, -.7, .5), ...ring(o.n || 4, o.top || .6, .7, .5)] })],
-    cylinder: ['円柱', o => ({ v: [...ring(60, 1, -(o.h || 1.1)), ...ring(60, 1, o.h || 1.1)], rnd: 60 })], cone: ['円錐', o => ({ v: [...ring(60, 1, -.9), [0, 0, -.9 + (o.h || 1) * 2]], rnd: 60 })], cfrustum: ['円錐台', o => ({ v: [...ring(60, 1.2, -.7), ...ring(60, o.top || .65, .7)], rnd: 60 })],
+    cube: ['立方体', () => ({ v: pm.flatMap(x => pm.flatMap(y => pm.map(z => [x, y, z]))) })], cuboid: ['直方体', o => ({ v: pm.flatMap(x => pm.flatMap(y => pm.map(z => [x * (o.a || 1.6), y * (o.b || 1), z * (o.h || .9)]))) })],
+    prism: ['角柱', o => ({ v: [...ring(o.n || 3, o.r || 1, -(o.h || 1.1)), ...ring(o.n || 3, o.r || 1, o.h || 1.1)] })], pyramid: ['角錐', o => ({ v: [...ring(o.n || 4, o.r || 1.1, -.9, .5), [0, 0, -.9 + (o.h || 1) * 2]] })], frustum: ['角錐台', o => ({ v: [...ring(o.n || 4, o.r || 1.2, -(o.hh || .7), .5), ...ring(o.n || 4, o.top || .6, o.hh || .7, .5)] })],
+    cylinder: ['円柱', o => ({ v: [...ring(60, o.r || 1, -(o.h || 1.1)), ...ring(60, o.r || 1, o.h || 1.1)], rnd: 60 })], cone: ['円錐', o => ({ v: [...ring(60, o.r || 1, -.9), [0, 0, -.9 + (o.h || 1) * 2]], rnd: 60 })], cfrustum: ['円錐台', o => ({ v: [...ring(60, o.r || 1.2, -(o.hh || .7)), ...ring(60, o.top || .65, o.hh || .7)], rnd: 60 })],
     sphere: ['球', () => ({ ball: 1 })], hemi: ['半球', () => ({ ball: .5 })],
     tetra: ['正四面体', () => ({ v: [...ring(3, .9428, -1 / 3), [0, 0, 1]] })], octa: ['正八面体', () => ({ v: [0, 1, 2].flatMap(i => pm.map(s => { const p = [0, 0, 0]; p[i] = s * 1.2; return p; })) })],
     dodeca: ['正十二面体', () => ({ v: [...pm.flatMap(x => pm.flatMap(y => pm.map(z => [x, y, z]))), ...pm.flatMap(a => pm.flatMap(b => [[0, a / PH, b * PH], [a / PH, b * PH, 0], [a * PH, 0, b / PH]]))] })], icosa: ['正二十面体', () => ({ v: pm.flatMap(a => pm.flatMap(b => [[0, a, b * PH], [a, b * PH, 0], [a * PH, 0, b]])) })]
@@ -265,8 +265,9 @@ const Graph = (() => {
       for (const [k, fs2] of ed) { const [x, y] = k.split(',').map(Number), smooth = fs2.length === 2 && fs2[0].side && fs2[1].side, L = [p[x], p[y]]; if (smooth) { if (fs2[0].see !== fs2[1].see) vis.push(L); } else (fs2.some(f => f.see) ? vis : hid).push(L); }
     }
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), a = Math.min(...xs), b = Math.min(...ys), w = Math.max(...xs) - a || 1, h2 = Math.max(...ys) - b || 1, T = L => L.map(p => [(p[0] - a) / w, (p[1] - b) / h2]);
-    r = { vis: join(vis.map(T)), hid: join(hid.map(T)), face: face.map(f => [T(f[0]), f[1]]), w, h: h2 }; cache.set(e, r); return r;
+    r = { vis: join(vis.map(T)), hid: join(hid.map(T)), face: face.map(f => [T(f[0]), f[1]]), w, h: h2, ox: a, oy: b }; cache.set(e, r); return r;
   }
+  const proj = e => camera(e.o?.yaw ?? .5, e.o?.pitch ?? .32);
   function join(L) { // つながる線分を 1 本にまとめる(点線の並びをそろえる)
     const o = [], k = p => p[0].toFixed(4) + ',' + p[1].toFixed(4); L = L.slice(); while (L.length) { let c = L.pop(); for (let hit = true; hit;) { hit = false; for (let i = 0; i < L.length; i++) { const s = L[i], a = k(c[0]), b = k(c[c.length - 1]), x = k(s[0]), y = k(s[s.length - 1]); if (b === x) c = [...c, ...s.slice(1)]; else if (b === y) c = [...c, ...s.slice(0, -1).reverse()]; else if (a === y) c = [...s.slice(0, -1), ...c]; else if (a === x) c = [...s.slice(1).reverse(), ...c]; else continue; L.splice(i, 1); hit = true; break; } } o.push(c); } return o;
   }
@@ -284,5 +285,5 @@ const Graph = (() => {
     if (e.fl) for (const [f, k] of s.face) { const p = P(f); c.globalAlpha = .12 + .3 * (1 - Math.min(1, k)); c.fillStyle = col; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.fill(); c.globalAlpha = 1; }
     const mode = e.o?.hid || 'dash'; if (mode !== 'none') for (const L of s.hid) line(c, P(L), e.w * .75, col, mode === 'dash', true); for (const L of s.vis) line(c, P(L), e.w, col);
   }
-  return { turn, fsOf, stepOf, read, parse, norm, value, draw2, draw3, drawSolid, solid, SOLIDS, line, at, shapes2, label };
+  return { turn, fsOf, stepOf, read, parse, norm, value, draw2, draw3, drawSolid, solid, proj, SOLIDS, line, at, shapes2, label };
 })();

@@ -125,7 +125,7 @@ const Ink = (() => {
     let b = boxes.get(e);
     if (b) return b;
     if (e.t === 's') b = ptsBox(e.p, 3, e.w * 1.4 + 1);
-    else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) * (e.st?.lw || 1) + (e.s === 'axes' || e.s === 'graph' ? 30 : 2));
+    else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) * (e.st?.lw || 1) + (e.s === 'axes' || e.s === 'graph' ? 30 : 2) + (e.mk ? (e.mk.fs || 16) * 2.6 : 0));
     else if (e.t === 'p') b = ptsBox(e.q, 2, e.w / 2 + 2);
     else if (e.t === 'i') b = ptsBox(imgQuad(e), 2, 1);
     else b = ptsBox(textQuad(e), 2, 3);
@@ -211,7 +211,7 @@ const Ink = (() => {
     if (e.s === 'arrow') return arrow(c, q[0], q[1], q[2], q[3], e.w), c.setLineDash([]);
     if (e.s === 'graph') return c.setLineDash([]), e.dim === 3 ? Graph.draw3(c, e, paper) : Graph.draw2(c, e, paper);
     if (e.s === 'axes') return Graph.draw2(c, { ...e, g: { x0: -5, x1: 5, y0: -5, y1: 5, num: false, col: e.c, lw: e.w } }, paper); // 以前の座標軸
-    if (e.s === 'solid') return c.setLineDash([]), Graph.drawSolid(c, e, paper);
+    if (e.s === 'solid') return c.setLineDash([]), Graph.drawSolid(c, e, paper), Shape.marks(c, e, col, paper);
     if (e.s === 'mat') return c.setLineDash([]), Mat.draw(c, e, paper);
     if (e.s === 'curve') return c.setLineDash([]), Graph.line(c, q, e.w, col, e.d);
     c.beginPath();
@@ -221,7 +221,7 @@ const Ink = (() => {
       c.closePath();
     } else { c.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) c.lineTo(q[i], q[i + 1]); if (e.s !== 'line' && e.s !== 'path') c.closePath(); }
     if (e.fl) { c.globalAlpha = .18; c.fill(); c.globalAlpha = 1; }
-    c.stroke(); c.setLineDash([]);
+    c.stroke(); c.setLineDash([]); if (e.mk) Shape.marks(c, e, col, paper);
   }
   function drawEl(c, e, paper, getImg) {
     if (e.t === 's') {
