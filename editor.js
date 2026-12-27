@@ -420,7 +420,7 @@ const Ed = (() => {
     }
     if (ch) { p.els = out; refresh(p, reg); }
   }
-  function cancelAct() { if (!act) return; const a = act; act = null; clearTimeout(a.ht); if (a.er) { a.p.els = a.before; refresh(a.p); } if (a.mode && sel && sel.m) { hidden.clear(); sel.m = null; if (a.mode === 'turn') sel.els = [a.el0]; refresh(sel.p, sel.b); placeOver(); } if (a.laser) a.laser.on = false; drawLive(); }
+  function cancelAct() { if (!act) return; const a = act; act = null; clearTimeout(a.ht); if (a.snap) { add(a.p, a.el); return drawLive(); } if (a.er) { a.p.els = a.before; refresh(a.p); } if (a.mode && sel && sel.m) { hidden.clear(); sel.m = null; if (a.mode === 'turn') sel.els = [a.el0]; refresh(sel.p, sel.b); placeOver(); } if (a.laser) a.laser.on = false; drawLive(); }
   function end(e) {
     const a = act; act = null; clearTimeout(a.ht); const [x, y] = local(e), still = Math.hypot(x - a.x, y - a.y) < 6;
     if (a.laser) { a.laser.on = e.pointerType !== 'touch' && false; return drawLive(); }
@@ -436,7 +436,7 @@ const Ed = (() => {
     }
     let el = a.el; if (a.stamp) { add(a.p, el); return drawLive(); }
     if (el.t === 's') { if (el.k === 'hl' && el.p.length < 6) { return drawLive(); } if (el.k !== 'hl' && el.p.length > 3) { const p = el.p; if (Math.hypot(a.raw[0] - p[p.length - 3], a.raw[1] - p[p.length - 2]) > .3) p.push(...a.raw, p[p.length - 1]); } el.du = Math.round(performance.now() - a.t0); }
-    else if (still && el.t === 'h' && /^[ps]:|^(rect|ellipse|tri)$/.test(S.shape.s)) { const w = 130; el = mkShape(S.shape.s, a.s[0] - w / 2, a.s[1] - w / 2, a.s[0] + w / 2, a.s[1] + w / 2, true); } // タップだけなら決まった大きさ
+    else if (!a.snap && still && el.t === 'h' && /^[ps]:|^(rect|ellipse|tri)$/.test(S.shape.s)) { const w = 130; el = mkShape(S.shape.s, a.s[0] - w / 2, a.s[1] - w / 2, a.s[0] + w / 2, a.s[1] + w / 2, true); } // タップだけなら決まった大きさ
     else if (!a.snap && Math.hypot(el.q[0] - el.q[el.t === 'p' || el.q.length === 4 ? 2 : 4], el.q[1] - el.q[el.t === 'p' || el.q.length === 4 ? 3 : 5]) < 6) return drawLive();
     add(a.p, el); drawLive();
   }
