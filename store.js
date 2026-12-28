@@ -43,7 +43,7 @@ const Store = (() => {
   async function savePage(p) {
     p.u = now(); pages.set(p.id, p);
     const n = notes.get(p.note), m = n && n.pages.find(x => x.id === p.id), w = put('pages', pack(p));
-    if (m) { m.u = p.u; m.x = p.els.filter(e => e.t === 't').map(e => e.s).join(' ').slice(0, 400); saveNote(n); }
+    if (m) { m.u = p.u; m.x = p.els.filter(e => e.t === 't').map(e => Ink.plainText(e.s)).join(' ').slice(0, 400); saveNote(n); }
     await w;
   }
   async function getPage(id) {

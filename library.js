@@ -21,7 +21,7 @@ const Lib = (() => {
   const day = t => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? `今日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : `${d.getFullYear() === n.getFullYear() ? '' : d.getFullYear() + '/'}${d.getMonth() + 1}/${d.getDate()}`; };
   const norm = s => s.normalize('NFKC').toLowerCase();
   const mkNote = o => ({ id: Ink.uid(), k: 'n', title: '無題のノート', cover: { c: COVERS[0], p: 'band' }, folder: tab !== 'all' && tab !== 'star' && tab !== 'trash' ? tab : null, star: false, trash: 0, created: Date.now(), pages: [], gone: [], ...o });
-  async function create(note, pages) { for (const p of pages) { p.note = note.id; Store.pages.set(p.id, p); await Store.savePage(p); } note.pages = pages.map(p => ({ id: p.id, u: p.u, x: p.els.filter(e => e.t === 't').map(e => e.s).join(' ') })); await Store.saveNote(note); return note; }
+  async function create(note, pages) { for (const p of pages) { p.note = note.id; Store.pages.set(p.id, p); await Store.savePage(p); } note.pages = pages.map(p => ({ id: p.id, u: p.u, x: p.els.filter(e => e.t === 't').map(e => Ink.plainText(e.s)).join(' ') })); await Store.saveNote(note); return note; }
   const blank = (size, bg) => ({ id: Ink.uid(), note: '', w: SIZES[size][0], h: SIZES[size][1], bg, els: [], mark: false, u: 0 });
 
   function newSheet() {
@@ -73,9 +73,9 @@ const Lib = (() => {
 
   /* サンプル。開くたびに新しい 1 冊を作るので、書きこんでも元は変わらない */
   function samples() {
-    const s = sheet('サンプルを開く', h('div', { className: 'menu' }, [['globe', '地理の授業「日本の気候」', '8 ページ。導入からまとめまで', geo], ['graph', '数学「二次関数の解説」', '1 ページ。グラフと式の説明', sample]].map(([i, t, d, fn]) => h('button', { type: 'button', onclick: () => { s.close(); fn(); } }, icon(i), h('span', {}, t, h('small', { style: { display: 'block', color: 'var(--sub)' } }, d))))), null, 'small');
+    const s = sheet('サンプルを開く', h('div', { className: 'menu' }, [['globe', '地理「日本の気候」', '8 ページ。導入からまとめまで', () => lesson('geo')], ['cube', '理科「地震のしくみと備え」', '6 ページ。能登半島地震を題材に', () => lesson('quake')], ['book', '歴史「明治維新」', '4 ページ。改革と話し合い', () => lesson('meiji')], ['text', '英語「現在完了形」', '3 ページ。会話、図、練習', () => lesson('english')], ['graph', '数学「二次関数の解説」', '1 ページ。グラフと式の説明', sample]].map(([i, t, d, fn]) => h('button', { type: 'button', onclick: () => { s.close(); fn(); } }, icon(i), h('span', {}, t, h('small', { style: { display: 'block', color: 'var(--sub)' } }, d))))), null, 'small');
   }
-  async function geo() { const { pages, ...n } = Lesson.geo(), note = await create(mkNote({ ...n, folder: null }), pages.map(p => ({ ...blank('w', p.bg), els: p.els, mark: p.mark }))); Ed.open(note.id); }
+  async function lesson(k) { try { await script('lesson.js'); } catch { return toast('サンプルを読み込めませんでした'); } const { pages, ...n } = Lesson[k](), note = await create(mkNote({ ...n, folder: null }), pages.map(p => ({ ...blank('w', p.bg), els: p.els, mark: p.mark }))); Ed.open(note.id); }
   /* 二次関数の解説 */
   async function sample() {
     let ts = Date.now() - 60000; const E = [], T = (s, x, y, fs, c = 'ink', b = false, w = 700) => E.push({ id: Ink.uid(), t: 't', x, y, w, fs, c, b, s, ts: ts += 500 });
@@ -103,5 +103,5 @@ const Lib = (() => {
     hot?.snapshot?.(() => { Ed.flush(); return Ed.state || {}; }); hot?.ready ? hot.ready(boot) : boot(hot?.data);
     if (!window.claude?.use && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('新しい版を使えます', '更新する', async () => { await Ed.flush(); location.reload(); }); }); }
   })();
-  return { draw, sample, geo };
+  return { draw, sample, lesson };
 })();

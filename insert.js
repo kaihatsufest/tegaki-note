@@ -84,9 +84,12 @@ const Ins = (() => {
   }
 
   /* ---- 図形・素材の一覧 ---- */
+  const wait = []; let busy = 0; // 見本の絵は、画面を止めないように 1 コマ 10 ミリ秒ずつ描く
+  const paintSome = () => { const t = performance.now(); while (wait.length && performance.now() - t < 10) { const [c, f] = wait.shift(); if (c.isConnected) f(); } busy = wait.length ? requestAnimationFrame(paintSome) : 0; };
+  const paintLater = (c, f) => { wait.push([c, f]); busy ||= requestAnimationFrame(paintSome); };
   function tile(label, el, W, H, fn) {
     const c = canvasOf(92, 74, 'mt'), g = c.getContext('2d'), k = Math.min(80 / W, 62 / H), w = W * k, hh = H * k, lw = el.s === 'mat' ? el.w * Math.max(.3, Math.min(1, k * 1.8)) : el.w, paint = () => { g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 92, 74); Ink.drawEl(g, { ...el, w: lw, q: el.unit ? Mat.place(el.unit, (92 - w) / 2, (74 - hh) / 2, w, hh) : boxQ((92 - w) / 2, (74 - hh) / 2, w, hh) }, 'white', getImg); };
-    paint(); Mat.ready(el)?.then(paint); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', {}, label));
+    paintLater(c, () => { paint(); Mat.ready(el)?.then(paint); }); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', {}, label));
   }
   const solidEl = k => ({ t: 'h', s: 'solid', k, c: 'ink', w: 1.4, fl: 1, o: { yaw: .5, pitch: .32, n: { prism: 3, pyramid: 4, frustum: 4 }[k] } });
   function shapeTiles(done) {

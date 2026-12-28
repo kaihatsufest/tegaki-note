@@ -17,6 +17,11 @@ const Ed = (() => {
   let caches = new Map(), bgs = new Map(), sharp = null, raf = 0, settleT = 0, moving = false, vel = null;
   let undo = [], redo = [], sel = null, clip = null, txt = null, present = false, pi = 0, replay = null, lastPen = 0, hidden = new Set(), saves = new Map(), curPg = 0;
   const TOPPAD = 18;
+  /* 1 つずつ見せる: 要素の sp(出す番号)が、授業モードで進めた番号より大きいあいだは描かない */
+  let shown = new Map(); const waits = (p, e) => present && e.sp > (shown.get(p.id) || 0), stepsOf = p => [...new Set(p.els.map(e => e.sp).filter(Boolean))].sort((a, b) => a - b);
+  function veil(p) { if (!present) return hidden; const s = new Set(p.els.filter(e => waits(p, e)).map(e => e.id)); return s.size ? { has: id => hidden.has(id) || s.has(id) } : hidden; }
+  function forward() { const p = P[pi], n = present && stepsOf(p).find(k => k > (shown.get(p.id) || 0)); if (!n) return goPage(pi + 1); const els = p.els.filter(e => e.sp === n); shown.set(p.id, n); refresh(p, Ink.boxAll(els)); status(); }
+  function backward() { const p = P[pi], now = shown.get(p.id) || 0; if (!present || !now) return goPage(pi - 1); const els = p.els.filter(e => e.sp === now); shown.set(p.id, stepsOf(p).filter(k => k < now).pop() || 0); refresh(p, Ink.boxAll(els)); status(); }
 
   /* ---- 配置 ---- */
   let Y = [], WW = 0, HH = 0;
@@ -82,7 +87,7 @@ const Ed = (() => {
     if (c.cv.width !== w || c.cv.height !== hh) { c.cv.width = w; c.cv.height = hh; }
     c.s = s; c.stale = false; const g = c.cv.getContext('2d'); c.g = g;
     g.setTransform(w / p.w, 0, 0, hh / p.h, 0, 0);
-    paintBg(g, p, needBg(p, s)); Ink.drawEls(g, p.els, paperOf(p), imgFor(p), null, hidden);
+    paintBg(g, p, needBg(p, s)); Ink.drawEls(g, p.els, paperOf(p), imgFor(p), null, veil(p));
   }
   function refresh(p, region) { // region はページ座標。省略で全体
     const i = P.indexOf(p); if (i < 0) return;
@@ -98,7 +103,7 @@ const Ed = (() => {
     g.save(); g.setTransform(1, 0, 0, 1, ox, oy); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
     if (isSharp && sharp.bg) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sharp.bg, 0, 0); g.setTransform(s, 0, 0, s, ox, oy); }
     else { g.setTransform(s, 0, 0, s, ox, oy); paintBg(g, p, bmp); }
-    Ink.drawEls(g, p.els, paperOf(p), imgFor(p), [x0 / s, y0 / s, x1 / s, y1 / s], hidden); g.restore();
+    Ink.drawEls(g, p.els, paperOf(p), imgFor(p), [x0 / s, y0 / s, x1 / s, y1 / s], veil(p)); g.restore();
   }
   function append(p, e) { // 一番上に重なるだけの要素は描き足しで済ませる
     const b = Ink.box(e);
@@ -211,12 +216,12 @@ const Ed = (() => {
   function lift() { if (!sel.m) { sel.m = [1, 0, 0, 1, 0, 0]; hidden = new Set(sel.ids); refresh(sel.p, sel.b); } }
   function bake() {
     const s = sel, m = s.m; if (!m) return;
-    hidden.clear(); s.m = null;
+    hidden.clear(); s.m = null; s.gl = null;
     const map = new Map(s.els.map(e => [e.id, refit(Ink.xform(e, m), m)])), old = s.b, before = s.p.els;
     s.els = [...map.values()]; s.b = Ink.boxAll(s.els); s.p.els = before.map(e => map.get(e.id) || e);
     setEls(s.p, s.p.els, Ink.join(old, s.b), true, before); placeOver(); drawLive();
   }
-  function editSel(f) { const s = sel, before = s.p.els, map = new Map(s.els.map(e => [e.id, f(e)])), old = s.b; s.els = [...map.values()]; s.b = Ink.boxAll(s.els); setEls(s.p, before.map(e => map.get(e.id) || e), Ink.join(old, s.b)); placeOver(); }
+  function editSel(f, tag) { const s = sel, before = s.p.els, map = new Map(s.els.map(e => [e.id, f(e)])), old = s.b; s.els = [...map.values()]; s.b = Ink.boxAll(s.els); setEls(s.p, before.map(e => map.get(e.id) || e), Ink.join(old, s.b)); if (tag) { const u = undo.pop(), l = undo[undo.length - 1]; if (l?.tag === tag && l.b === u.a) l.b = u.b; else undo.push({ ...u, tag }); } placeOver(); } // tag が同じ間は、元に戻すとき 1 回分にまとめる
   function delSel() { const s = sel; sel = null; setEls(s.p, s.p.els.filter(e => !s.ids.has(e.id)), s.b); placeOver(); }
   function copySel() { clip = sel.els.slice(); toast('コピーしました'); opts(); }
   function paste(els = clip, off = 24) {
@@ -230,21 +235,60 @@ const Ed = (() => {
     if (!present && P.length) { const [x, y] = toScr(P.length - 1, P[P.length - 1].w / 2, P[P.length - 1].h); if (y < SH) over.append(h('button', { type: 'button', className: 'addpg', style: { left: x + 'px', top: y + 22 + 'px' }, onclick: () => insertPage(P.length) }, icon('plus'), 'ページを追加')); }
     if (txt) placeText();
     if (hint && !sel && P[hint.i]) { const b = Ink.box(hint.el), [x, y] = toScr(hint.i, (b[0] + b[2]) / 2, b[3]), k = hint; over.append(h('button', { type: 'button', className: 'len ask', style: { left: Math.max(80, Math.min(SW - 80, x)) + 'px', top: Math.min(SH - 26, y + 30) + 'px' }, onclick: () => { hint = null; setTool('lasso'); select(k.i, new Set([k.el.id])); } }, '長さを変える')); }
+    if (!present && S.tool === 'lasso' && !sel?.m) for (const i of visible()) for (const e of P[i].els.filter(e => e.sp).slice(0, 80)) { const b = Ink.box(e), [x, y] = toScr(i, b[0], b[1]); if (y > -20 && y < SH) over.append(h('i', { className: 'spn', style: { left: x + 'px', top: y + 'px' } }, String(e.sp))); }
     if (!sel) return;
     const m = sel.m, b = sel.b, i = sel.i, pts = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => toScr(i, ...(m ? Ink.ap(m, x, y) : [x, y])));
     const w = (b[2] - b[0]) * cam.z, hh = (b[3] - b[1]) * cam.z, k = m ? Math.hypot(m[0], m[1]) : 1, k2 = m ? Math.hypot(m[2], m[3]) : 1, a = m ? Math.atan2(m[1], m[0]) : 0;
     const bx = h('div', { className: 'selbox' + (sel.turn ? ' turn' : ''), style: { left: pts[0][0] + 'px', top: pts[0][1] + 'px', width: w * k + 'px', height: hh * k2 + 'px', transform: `rotate(${a}rad)` } }, h('i', { className: 'hd scale', 'data-h': 'scale' }), h('i', { className: 'hd rot', 'data-h': 'rot' }), ...(sel.els.every(stretchy) ? [h('i', { className: 'hd sx', 'data-h': 'sx' }), h('i', { className: 'hd sy', 'data-h': 'sy' })] : []));
-    const one = sel.els.length === 1 && sel.els[0], edit = one && !sel.turn && Shape.kind(one), shaping = act && /^[vd]\d+$/.test(act.mode); if (edit) bx.classList.add('edit'); if (!shaping) over.append(bx);
-    if (edit) lengths(i, m && !shaping ? Ink.xform(one, m) : one, shaping); if (m) return;
-    const mn = h('div', { className: 'selmenu', role: 'toolbar', 'aria-label': '選択したものの操作' },
+    const one = sel.els.length === 1 && sel.els[0], edit = one && !sel.turn && Shape.kind(one), shaping = act && /^[vd]\d+$/.test(act.mode); if (edit) bx.classList.add('edit'); if (sel.els.some(e => e.lk)) { bx.classList.add('lock'); bx.replaceChildren(); } if (!shaping) over.append(bx); if (sel.gl) for (const [v, at] of sel.gl) { const [x, y] = toScr(i, v ? at : 0, v ? 0 : at); over.append(h('i', { className: 'snapl', style: v ? { left: x + 'px', top: 0, bottom: 0, width: '1.5px' } : { top: y + 'px', left: 0, right: 0, height: '1.5px' } })); }
+    if (edit && !one.lk) lengths(i, m && !shaping ? Ink.xform(one, m) : one, shaping); if (m) return;
+    const mn = sel.els.some(e => e.lk) ? h('div', { className: 'selmenu', role: 'toolbar', 'aria-label': '選択したものの操作' }, btn('固定を外す', () => { editSel(e => ({ ...e, lk: undefined })); })) : h('div', { className: 'selmenu', role: 'toolbar', 'aria-label': '選択したものの操作' },
       one && one.t === 't' ? btn('編集', () => { const e = one, ii = sel.i; dropSel(); startText(ii, e); }) : null, one && Ins.editable(one) ? btn(one.s === 'graph' ? '式と軸の設定' : '設定', () => Ins.edit(one)) : null, one && turnable(one) ? btn(sel.turn ? '回転を終える' : '向きを変える', () => { sel.turn = !sel.turn; placeOver(); }, sel.turn ? 'on' : '') : null,
       btn('コピー', copySel), btn('切り取り', () => { copySel(); delSel(); }), btn('複製', () => paste(sel.els, 18)), sel.els.some(e => e.c && e.s !== 'graph') ? btn('色', e => colorPop(e.currentTarget, S.pal, null, c => editSel(x => x.c && x.t !== 'p' ? { ...x, c } : x))) : null,
       sel.els.some(e => e.t === 't') ? btn('書体', e => fontPop(e.currentTarget, one && one.ff, v => editSel(x => x.t === 't' ? { ...x, ff: v } : x))) : null,
+      sel.els.some(fillable) ? btn('ぬり', e => fillPop(e.currentTarget)) : null, sel.els.some(e => e.t === 's' && e.k !== 'hl') ? btn('矢印の先', () => { const on = !sel.els.some(e => e.ah); editSel(e => e.t === 's' && e.k !== 'hl' ? { ...e, ah: on ? 1 : undefined } : e); }, sel.els.some(e => e.ah) ? 'on' : '') : null, btn('配置', e => arrangePop(e.currentTarget)), btn('出す順番', e => stepPop(e.currentTarget), sel.els.some(e => e.sp) ? 'on' : ''),
       one && one.t === 't' ? null : btn('画像で保存', saveSel), btn('素材に登録', () => Ins.register(sel.els)), btn('削除', delSel, 'red'));
     over.append(mn);
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), r = mn.getBoundingClientRect(), top = Math.min(...ys) - r.height - 46;
     mn.style.left = Math.max(6, Math.min(SW - r.width - 6, (Math.min(...xs) + Math.max(...xs)) / 2 - r.width / 2)) + 'px';
     mn.style.top = Math.max(6, top > 6 ? top : Math.min(SH - r.height - 8, Math.max(...ys) + 22)) + 'px';
+  }
+  /* そろえる・重なり・固定・出す順番・ぬり */
+  const fillable = e => e.t === 'h' && ['rect', 'ellipse', 'tri', 'poly'].includes(e.s);
+  function units() { // 手書きの字は、近くの線をまとめて 1 つとして動かす
+    const u = []; for (const e of sel.els) { const b = Ink.box(e); if (e.t !== 's') { u.push({ ids: [e.id], b }); continue; } const g = Math.max(14, e.w * 3), near = u.filter(o => o.s && Ink.hit([b[0] - g, b[1] - g, b[2] + g, b[3] + g], o.b)); const m = { s: 1, ids: [e.id, ...near.flatMap(o => o.ids)], b: near.reduce((a, o) => Ink.join(a, o.b), b) }; for (const o of near) u.splice(u.indexOf(o), 1); u.push(m); } return u;
+  }
+  function align(k) {
+    const U = units(), B = sel.b, mv = new Map(), ax = 'lcrh'.includes(k) ? 0 : 1, mid = o => (o.b[ax] + o.b[ax + 2]) / 2; if (U.length < 2) return toast('2 つ以上を選んでください');
+    if (k === 'h' || k === 'v') { U.sort((a, b) => mid(a) - mid(b)); const free = B[ax + 2] - B[ax] - U.reduce((a, o) => a + o.b[ax + 2] - o.b[ax], 0), gap = free / (U.length - 1); let at = B[ax]; for (const o of U) { mv.set(o, at - o.b[ax]); at += o.b[ax + 2] - o.b[ax] + gap; } }
+    else for (const o of U) mv.set(o, 'lt'.includes(k) ? B[ax] - o.b[ax] : 'rb'.includes(k) ? B[ax + 2] - o.b[ax + 2] : (B[ax] + B[ax + 2]) / 2 - mid(o));
+    const by = new Map([...mv].flatMap(([o, d]) => o.ids.map(id => [id, d]))); editSel(e => Ink.xform(e, [1, 0, 0, 1, ax ? 0 : by.get(e.id), ax ? by.get(e.id) : 0]));
+  }
+  function stack(front) { const s = sel, l = s.p.els.filter(e => !s.ids.has(e.id)); setEls(s.p, front ? [...l, ...s.els] : [...s.els, ...l], s.b); placeOver(); }
+  function arrangePop(a) {
+    const row = (t, l) => h('div', {}, h('h3', {}, t), h('div', { className: 'btns arr' }, l.map(([k, n]) => btn(n, () => { typeof k === 'string' ? align(k) : k(); }))));
+    pop(a, sel.els.length > 1 ? [row('横の位置', [['l', '左'], ['c', '中央'], ['r', '右'], ['h', '等間隔']]), row('たての位置', [['t', '上'], ['m', '中央'], ['b', '下'], ['v', '等間隔']])] : null,
+      row('重なり', [[() => stack(true), '一番上へ'], [() => stack(false), '一番下へ']]), row('固定', [[() => { closePop(); const s = sel; editSel(e => ({ ...e, lk: 1 })); dropSel(); toast('固定しました。外すときは「選択」でタップします', '元に戻す', doUndo); }, '動かないようにする']]));
+  }
+  function stepPop(a) {
+    const p = sel.p, max = Math.max(0, ...p.els.filter(e => !sel.ids.has(e.id)).map(e => e.sp || 0)), cur = Math.max(0, ...sel.els.map(e => e.sp || 0)), set = f => { closePop(); editSel(f); toast('授業モードの「次へ」で順番に出ます'); };
+    pop(a, h('p', { className: 'note' }, '授業モードで「次へ」を押すたびに、番号の順に現れます。'), h('div', { className: 'menu' },
+      h('button', { type: 'button', 'aria-pressed': String(!cur), onclick: () => { closePop(); editSel(e => ({ ...e, sp: undefined })); } }, h('span', {}, '最初から見せる')),
+      h('button', { type: 'button', onclick: () => set(e => ({ ...e, sp: max + 1 })) }, h('span', {}, `まとめて ${max + 1} 番目に出す`)),
+      sel.els.length > 1 ? h('button', { type: 'button', onclick: () => { const by = new Map(units().sort((m, n) => Math.abs(m.b[1] - n.b[1]) > 24 ? m.b[1] - n.b[1] : m.b[0] - n.b[0]).flatMap((u, i) => u.ids.map(id => [id, max + 1 + i]))); set(e => ({ ...e, sp: by.get(e.id) })); } }, h('span', {}, '上から 1 つずつ出す')) : null),
+      max || cur ? range('番号', 1, max + 1, 1, cur || max + 1, v => editSel(e => ({ ...e, sp: Math.round(v) }), 'sp')) : null);
+  }
+  function fillPop(a) {
+    const o = sel.els.find(fillable), up = (f, tag) => { on.lastChild.checked = true; editSel(e => fillable(e) ? { ...e, fl: 1, ...f } : e, tag); };
+    const on = toggle('中を塗る', !!o.fl, v => editSel(e => fillable(e) ? { ...e, fl: v ? 1 : undefined } : e)); pop(a, on, range('濃さ', 5, 100, 5, Math.round((o.fa ?? .18) * 100), v => up({ fa: v / 100 }, 'fa'), '%'), h('div', { className: 'btns' }, btn('線と同じ色', () => up({ fc: undefined })), btn('色を選ぶ', e => colorPop(e.currentTarget, S.hpal, null, c => up({ fc: c })))));
+  }
+  function guides(i, ids) { // 動かすときに合わせる線。ほかの物の端と真ん中、ページの真ん中
+    const p = P[i], X = [p.w / 2], Yy = [p.h / 2]; for (const e of p.els.filter(e => !ids.has(e.id) && e.t !== 's' && e.t !== 'p').slice(-60)) { const b = Ink.box(e); X.push(b[0], (b[0] + b[2]) / 2, b[2]); Yy.push(b[1], (b[1] + b[3]) / 2, b[3]); } return [X, Yy];
+  }
+  function snapMove(a, dx, dy) {
+    sel.gl = null; if (sel.els.every(e => e.t === 's')) return [dx, dy]; a.gd = a.gd || guides(a.i, sel.ids); const gl = [], d = [dx, dy];
+    for (const ax of [0, 1]) { const b = [sel.b[ax], (sel.b[ax] + sel.b[ax + 2]) / 2, sel.b[ax + 2]].map(v => v + d[ax]); let best = 6 / cam.z, at; for (const v of b) for (const g of a.gd[ax]) if (Math.abs(g - v) < Math.abs(best)) { best = g - v; at = g; } if (at !== undefined) { d[ax] += best; gl.push([ax === 0, at]); } }
+    if (gl.length) sel.gl = gl; return d;
   }
   /* 図形の上に、動かせる角と、押すと数字で変えられる長さを出す */
   let hint = null, hintT = 0; // 図形を書いた直後に、少しの間だけ出す入口
@@ -280,6 +324,12 @@ const Ed = (() => {
     const { ta, e, i, p } = txt, F = Math.max(16, e.fs), k = cam.z * e.fs / F, [x, y] = toScr(i, e.x, e.y);
     Object.assign(ta.style, { left: x + 'px', top: y + 'px', width: e.w * F / e.fs + 'px', fontSize: F + 'px', lineHeight: '1.5', fontFamily: Ink.fam(e.ff)[2], fontWeight: e.b ? 700 : 400, color: Ink.resolve(e.c, paperOf(p)), transform: `scale(${k}) rotate(${e.r || 0}rad)` });
     ta.style.height = '0'; ta.style.height = ta.scrollHeight + 'px';
+  }
+  function gapBtn() { // 選んだ言葉を [[ ]] で囲む。もう一度押すと外す
+    if (!txt) return toast('文字を書いているときに、かくしたい言葉を選んで押します'); const { ta } = txt, s = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
+    if (s.slice(a - 2, a) === '[[' && s.slice(b, b + 2) === ']]') { ta.value = s.slice(0, a - 2) + s.slice(a, b) + s.slice(b + 2); a -= 2; b -= 2; }
+    else { ta.value = s.slice(0, a) + '[[' + Ink.plainText(s.slice(a, b)) + ']]' + s.slice(b); b = a + 2 + Ink.plainText(s.slice(a, b)).length; a += 2; }
+    ta.focus({ preventScroll: true }); ta.setSelectionRange(a, b); placeText();
   }
   function endText() {
     if (!txt) return; const { e, p, isNew, ta } = txt, s = ta.value.replace(/\s+$/, ''); txt = null; ta.remove(); hidden.clear();
@@ -351,8 +401,8 @@ const Ed = (() => {
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
 
   function tapAt(sx, sy) { // テープの開閉
-    const i = pageAt(sx, sy); if (i < 0) return false; const p = P[i], [x, y] = toPage(i, sx, sy), t = [...p.els].reverse().find(e => e.t === 'p' && Ink.touches(e, x, y, 0)); if (!t) return false;
-    p.els = p.els.map(e => e === t ? { ...e, o: !e.o } : e); refresh(p, Ink.box(t)); touch(p); return true;
+    const i = pageAt(sx, sy); if (i < 0) return false; const p = P[i], [x, y] = toPage(i, sx, sy), t = tapeOf(p, x, y); if (!t) return false; const g = t.t === 't' && Ink.gapAt(t, x, y);
+    p.els = p.els.map(e => e !== t ? e : e.t === 'p' ? { ...e, o: !e.o } : { ...e, op: e.op?.includes(g) ? e.op.filter(k => k !== g) : [...(e.op || []), g] }); refresh(p, Ink.box(t)); touch(p); return true;
   }
   const press = (e, prev, d, dt) => {
     if (e.pointerType === 'pen' && e.pressure > 0) return Math.pow(e.pressure, .8);
@@ -363,13 +413,13 @@ const Ed = (() => {
     const T = S.tool; let i = sel && hd ? sel.i : pageAt(x, y);
     if (sel) {
       const [px, py] = toPage(sel.i, x, y), b = sel.b;
-      if (hd || (px > b[0] - 6 && px < b[2] + 6 && py > b[1] - 6 && py < b[3] + 6)) { const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; act = { id: e.pointerId, mode: hd || (sel.turn ? 'turn' : 'move'), el0: sel.els[0], i: sel.i, s: [px, py], c, x, y }; return; }
-      dropSel(); if (T !== 'lasso') return;
+      if (sel.els.some(e => e.lk)) { dropSel(); if (T !== 'lasso') return; } else if (hd || (px > b[0] - 6 && px < b[2] + 6 && py > b[1] - 6 && py < b[3] + 6)) { const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; act = { id: e.pointerId, mode: hd || (sel.turn ? 'turn' : 'move'), el0: sel.els[0], i: sel.i, s: [px, py], c, x, y }; return; }
+      if (sel) { dropSel(); if (T !== 'lasso') return; }
     }
     if (T === 'laser') { const q = { on: true, p: [[x, y, performance.now()]], at: [x, y] }; lasers.forEach(l => { l.on = false; }); lasers.push(q); act = { id: e.pointerId, laser: q, i }; return drawLive(); }
     if (i < 0) return;
     pi = i; const p = P[i], [px, py] = toPage(i, x, y), base = { id: e.pointerId, i, p, type: e.pointerType, t0: performance.now(), x, y };
-    if (tapTape(p, px, py) && T !== 'eraser' && T !== 'lasso' && T !== 'tape') { act = { ...base, tape: true }; return; }
+    if (T !== 'eraser' && T !== 'lasso' && T !== 'tape' && T !== 'text' && tapeOf(p, px, py)) { act = { ...base, tape: true }; return; }
     if (T === 'pen' || T === 'hl') {
       const o = S[T], el = { id: Ink.uid(), t: 's', k: T === 'hl' ? 'hl' : o.k, c: o.c, w: T === 'hl' ? o.w : o.w[o.k], p: [px, py, press(e, null, 0, 0)], ts: Date.now() }; if (T === 'hl') el.sq = 1;
       act = { ...base, el, lp: [px, py], lt: e.timeStamp, raw: [px, py], trace: [px, py, .5] }; const rl = Gauge.rail(i, px, py, el.w); if (rl) { act.rail = rl; act.t0r = rl.t(px, py); if (el.k === 'pen') el.k = 'ball'; act.raw = rl.at(act.t0r); act.el.p = [...act.raw, .5]; } else if (T === 'pen' && S.pen.hold) armHold();
@@ -381,14 +431,14 @@ const Ed = (() => {
     else if (T === 'stamp') { act = { ...base, stamp: true, el: stampAt(px, py) }; }
     drawLive();
   }
-  const tapTape = (p, x, y) => p.els.some(e => e.t === 'p' && Ink.touches(e, x, y, 0));
+  const tapeOf = (p, x, y) => { const l = p.els.filter(e => !waits(p, e) && (e.t === 'p' ? Ink.touches(e, x, y, 0) : e.t === 't' && Ink.gapAt(e, x, y) >= 0)); return l.filter(e => e.t === 'p').pop() || l.pop(); };
   function mkShape(s, x1, y1, x2, y2) {
     if (s[1] === ':') { // 図形・立体の一覧から選んだもの。形の比を保って枠に入れる
       const k = s.slice(2), o = S.shape, sd = s[0] === 's' && Ins.solidEl(k), so = sd && Graph.solid(sd), r = sd ? so.w / so.h : Mat.PLANE[k][3], w = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1) * r, 1), hh = w / r, x = x2 < x1 ? x1 - w : x1, y = y2 < y1 ? y1 - hh : y1, b = { id: act?.el?.id || Ink.uid(), t: 'h', c: o.c, w: o.w, ts: Date.now(), ...(o.d ? { d: 1 } : {}) };
       if (sd) return { ...sd, ...b, d: undefined, fl: o.fl ? 1 : 0, q: [x, y, x + w, y, x + w, y + hh, x, y + hh] };
-      const open = Mat.PLANE[k][2]; return { ...b, s: open ? 'curve' : 'poly', ...(o.fl && !open ? { fl: 1 } : {}), q: Mat.place(Mat.unit(k), x, y, w, hh) };
+      const open = Mat.PLANE[k][2]; return { ...b, s: open ? 'curve' : 'poly', ...(o.fl && !open ? { fl: 1, fa: o.fa } : {}), q: Mat.place(Mat.unit(k), x, y, w, hh) };
     }
-    const o = S.shape, b = { id: act?.el?.id || Ink.uid(), t: 'h', s, c: o.c, w: o.w, ts: Date.now(), ...(o.fl && !['line', 'arrow', 'axes'].includes(s) ? { fl: 1 } : {}), ...(o.d ? { d: 1 } : {}) };
+    const o = S.shape, b = { id: act?.el?.id || Ink.uid(), t: 'h', s, c: o.c, w: o.w, ts: Date.now(), ...(o.fl && !['line', 'arrow', 'axes'].includes(s) ? { fl: 1, fa: o.fa } : {}), ...(o.d ? { d: 1 } : {}) };
     if (s === 'line' || s === 'arrow') b.q = Ink.snapLine(x1, y1, x2, y2);
     else { let w = x2 - x1, hh = y2 - y1; if (Math.abs(Math.abs(w) - Math.abs(hh)) < 7) hh = Math.sign(hh || 1) * Math.abs(w); if (s === 'axes') { x1 = Math.min(x1, x1 + w); y1 = Math.min(y1, y1 + hh); w = Math.abs(w); hh = Math.abs(hh); } b.q = s === 'tri' ? [x1 + w / 2, y1, x1 + w, y1 + hh, x1, y1 + hh] : [x1, y1, x1 + w, y1, x1 + w, y1 + hh, x1, y1 + hh]; }
     if (s === 'axes') { const { fs, pr, ...keep } = S.gr && S.gr.dim !== 3 ? S.gr : { dim: 2, g: { x0: -5, x1: 5, y0: -5, y1: 5, xn: 'x', yn: 'y', grid: true, num: true, arrow: true, ox: true } }; return { ...b, ...keep, s: 'graph', dim: 2, g: S.gr?.dim === 1 ? { x0: -5, x1: 5, y0: -5, y1: 5 } : { ...keep.g, eq: false }, fs: [], c: 'ink', id: b.id }; }
@@ -407,7 +457,7 @@ const Ed = (() => {
       if (!sel || (!sel.m && Math.hypot(x - a.x, y - a.y) < 3)) return; lift(); const [cx0, cy0] = a.c, b = sel.b;
       if (a.mode === 'turn') { const o = a.el0.s === 'solid' ? { yaw: .5, pitch: .32, ...a.el0.o } : { yaw: -.6, pitch: .42, ...a.el0.g }; sel.m = [1, 0, 0, 1, 0, 0]; sel.els = [Graph.turn(a.el0, o.yaw + (x - a.x) * .01, Math.max(-1.55, Math.min(1.55, o.pitch + (y - a.y) * .01)))]; return drawLive(); }
       if (/^[vd]\d+$/.test(a.mode)) { sel.m = [1, 0, 0, 1, 0, 0]; sel.els = [Shape.drag(a.el0, a.mode, px, py)]; placeOver(); return drawLive(); }
-      if (a.mode === 'move') sel.m = [1, 0, 0, 1, px - a.s[0], py - a.s[1]];
+      if (a.mode === 'move') sel.m = [1, 0, 0, 1, ...snapMove(a, px - a.s[0], py - a.s[1])];
       else if (a.mode === 'scale') { const d0 = Math.hypot(b[2] - b[0], b[3] - b[1]), k = Math.max(.08, ((px - b[0]) * (b[2] - b[0]) + (py - b[1]) * (b[3] - b[1])) / (d0 * d0)); sel.m = [k, 0, 0, k, b[0] - k * b[0], b[1] - k * b[1]]; }
       else if (a.mode === 'sx') { const k = Math.max(8 / (b[2] - b[0]), (px - b[0]) / (b[2] - b[0])); sel.m = [k, 0, 0, 1, b[0] - k * b[0], 0]; }
       else if (a.mode === 'sy') { const k = Math.max(8 / (b[3] - b[1]), (py - b[1]) / (b[3] - b[1])); sel.m = [1, 0, 0, k, 0, b[1] - k * b[1]]; }
@@ -438,13 +488,13 @@ const Ed = (() => {
   function erase(x, y) {
     const p = act.p, r = S.er.w / 2 * Math.max(1, cam.z * .8) / cam.z; let reg = null, ch = false; const out = [];
     for (const e of p.els) {
-      if (e.t === 'i' || e.t === 't' || (S.er.hl && e.k !== 'hl') || e.s === 'graph' || e.s === 'mat') { out.push(e); continue; }
+      if (e.lk || waits(p, e) || e.t === 'i' || e.t === 't' || (S.er.hl && e.k !== 'hl') || e.s === 'graph' || e.s === 'mat') { out.push(e); continue; }
       if (e.t === 's' && S.er.mode === 'part') { const c = Ink.cut(e, x, y, r); if (c) { ch = true; reg = Ink.join(reg, Ink.box(e)); out.push(...c); } else out.push(e); }
       else if (Ink.touches(e, x, y, r)) { ch = true; reg = Ink.join(reg, Ink.box(e)); } else out.push(e);
     }
     if (ch) { p.els = out; refresh(p, reg); }
   }
-  function cancelAct() { if (!act) return; const a = act; act = null; clearTimeout(a.ht); if (a.rail) Gauge.say(null); if (a.snap) { add(a.p, a.el); return drawLive(); } if (a.er) { a.p.els = a.before; refresh(a.p); } if (a.mode && sel && sel.m) { hidden.clear(); sel.m = null; if (a.mode === 'turn' || /^[vd]\d+$/.test(a.mode)) sel.els = [a.el0]; refresh(sel.p, sel.b); placeOver(); } if (a.laser) a.laser.on = false; drawLive(); }
+  function cancelAct() { if (!act) return; const a = act; act = null; clearTimeout(a.ht); if (a.rail) Gauge.say(null); if (a.snap) { add(a.p, a.el); return drawLive(); } if (a.er) { a.p.els = a.before; refresh(a.p); } if (a.mode && sel && sel.m) { hidden.clear(); sel.m = null; sel.gl = null; if (a.mode === 'turn' || /^[vd]\d+$/.test(a.mode)) sel.els = [a.el0]; refresh(sel.p, sel.b); placeOver(); } if (a.laser) a.laser.on = false; drawLive(); }
   function end(e) {
     const a = act; act = null; clearTimeout(a.ht); if (a.rail) Gauge.say(null); const [x, y] = local(e), still = Math.hypot(x - a.x, y - a.y) < 6;
     if (a.laser) { a.laser.on = e.pointerType !== 'touch' && false; return drawLive(); }
@@ -455,7 +505,7 @@ const Ed = (() => {
     if (a.lasso) {
       const q = a.lasso; let ids;
       if (q.length < 8 || still && Ink.boxAll([{ t: 'h', s: 'path', w: 0, q }])[2] - q[0] < 12) { const t = [...a.p.els].sort((m, n) => Ink.layer(n) - Ink.layer(m)).find(o => Ink.touches(o, q[0], q[1], 8 / cam.z)); ids = new Set(t ? [t.id] : []); }
-      else ids = new Set(a.p.els.filter(o => { const s = Ink.samples(o); let n = 0; for (let k = 0; k < s.length; k += 2) if (Ink.inPoly(s[k], s[k + 1], q)) n++; return n > s.length / 2 * .55; }).map(o => o.id));
+      else ids = new Set(a.p.els.filter(o => { if (o.lk) return false; const s = Ink.samples(o); let n = 0; for (let k = 0; k < s.length; k += 2) if (Ink.inPoly(s[k], s[k + 1], q)) n++; return n > s.length / 2 * .55; }).map(o => o.id));
       if (ids.size) select(a.i, ids); return drawLive();
     }
     let el = a.el; if (a.stamp) { add(a.p, el); return drawLive(); }
@@ -475,7 +525,7 @@ const Ed = (() => {
     else if (c && (k === '=' || k === '+' || k === ';')) { e.preventDefault(); zoomAt(cam.z * 1.25, SW / 2, SH / 2); } else if (c && k === '-') { e.preventDefault(); zoomAt(cam.z / 1.25, SW / 2, SH / 2); } else if (c && k === '0') { e.preventDefault(); zoomAt(present ? pageZ(pi) : fitZ(), SW / 2, SH / 2); }
     else if (c) return; else if ((k === 'delete' || k === 'backspace') && sel) delSel();
     else if (k === 'escape') { if (sel) dropSel(); else if (replay) stopReplay(); else if (present) setPresent(false); }
-    else if (k === ' ') { e.preventDefault(); space = true; } else if (['arrowright', 'pagedown'].includes(k)) goPage(pi + 1); else if (['arrowleft', 'pageup'].includes(k)) goPage(pi - 1);
+    else if (k === ' ') { e.preventDefault(); space = true; } else if (['arrowright', 'pagedown'].includes(k)) forward(); else if (['arrowleft', 'pageup'].includes(k)) backward();
     else if (k === 'arrowdown' || k === 'arrowup') { cam.y += (k === 'arrowdown' ? 80 : -80) / cam.z; clampCam(); moved(); }
     else { const t = { p: 'pen', h: 'hl', e: 'eraser', l: 'lasso', s: 'shape', t: 'text', k: 'stamp', m: 'tape', r: 'laser', v: 'hand' }[k]; if (t) setTool(t); }
   });
@@ -541,16 +591,17 @@ const Ed = (() => {
     if (T === 'hl') box.push(...swatches(S.hpal, S.hl.c, up(v => { S.hl.c = v; }), true), sep(), ...widths([12, 18, 28], S.hl.w, up(v => { S.hl.w = v; })), more('蛍光ペンの設定'));
     if (T === 'eraser') box.push(seg([['part', '部分'], ['whole', '線ごと']], S.er.mode, up(v => { S.er.mode = v; }), '消し方'), sep(), ...widths([8, 16, 34], S.er.w, up(v => { S.er.w = v; })), more('消しゴムの設定'));
     if (T === 'shape') box.push(...[['line', '直線'], ['arrow', '矢印'], ['rect', '四角'], ['ellipse', '円'], ['tri', '三角'], ['axes', '座標軸']].map(([s, l]) => h('button', { type: 'button', className: 'ib small', 'aria-label': l, title: l, 'aria-pressed': String(S.shape.s === s), onclick: () => up(() => { S.shape.s = s; })() }, icon(s))), S.shape.s[1] === ':' ? h('button', { type: 'button', className: 'btn', 'aria-pressed': 'true', onclick: () => Ins.picker('fig') }, S.shape.s[0] === 'p' ? Mat.PLANE[S.shape.s.slice(2)][0] : Graph.SOLIDS[S.shape.s.slice(2)][0]) : null, btn('図形・立体', () => Ins.picker('fig')), btn('グラフ', () => Ins.graphSheet()), sep(), ...swatches(S.pal, S.shape.c, up(v => { S.shape.c = v; }), true), sep(), ...widths([1.5, 2.5, 5], S.shape.w, up(v => { S.shape.w = v; })), more('図形の設定'));
-    if (T === 'text') { const live2 = f => up(v => { f(S.text, v); if (txt) { txt.e = { ...txt.e }; f(txt.e, v); placeText(); txt.ta.focus({ preventScroll: true }); } }), cur = txt ? txt.e : S.text; box.push(...swatches(S.pal, cur.c, live2((t, v) => { t.c = v; }), true), sep(), seg([[14, '小'], [20, '中'], [30, '大'], [46, '特大']], cur.fs, live2((t, v) => { t.fs = v; }), '文字の大きさ'), seg([[false, '標準'], [true, '太字']], !!cur.b, live2((t, v) => { t.b = v; }), '文字の太さ'), sep(), h('button', { type: 'button', className: 'btn', onclick: e => fontPop(e.currentTarget, cur.ff, v => live2((t, x) => { t.ff = x; })(v), cur.fs, v => live2((t, x) => { t.fs = x; })(v)) }, '書体: ' + Ink.fam(cur.ff)[1])); }
+    if (T === 'text') { const live2 = f => up(v => { f(S.text, v); if (txt) { txt.e = { ...txt.e }; f(txt.e, v); placeText(); txt.ta.focus({ preventScroll: true }); } }), cur = txt ? txt.e : S.text; box.push(...swatches(S.pal, cur.c, live2((t, v) => { t.c = v; }), true), sep(), seg([[14, '小'], [20, '中'], [30, '大'], [46, '特大']], cur.fs, live2((t, v) => { t.fs = v; }), '文字の大きさ'), seg([[false, '標準'], [true, '太字']], !!cur.b, live2((t, v) => { t.b = v; }), '文字の太さ'), sep(), h('button', { type: 'button', className: 'btn', onclick: e => fontPop(e.currentTarget, cur.ff, v => live2((t, x) => { t.ff = x; })(v), cur.fs, v => live2((t, x) => { t.fs = x; })(v)) }, '書体: ' + Ink.fam(cur.ff)[1]), sep(), h('button', { type: 'button', className: 'btn', onpointerdown: e => e.preventDefault(), onclick: gapBtn }, '穴うめ')); }
     if (T === 'stamp') box.push(...S.stamp.rec.map(r => h('button', { type: 'button', className: 'stb', 'aria-label': 'スタンプ ' + String(r.o.s || r.o.k || '').replace('\n', ''), 'aria-pressed': String(JSON.stringify(r) === JSON.stringify(S.stamp.cur)), onclick: () => up(() => { S.stamp.cur = r; })() }, stampIcon(r))), sep(), btn('このスタンプの設定', () => Ins.matSheet(stampEl(S.stamp.cur), null, true)), btn('一覧', () => Ins.picker('スタンプ')), btn('イラスト', () => Ins.picker('イラスト')), sep(), seg([[60, '小'], [100, '中'], [170, '大']], S.stamp.w, up(v => { S.stamp.w = v; }), '大きさ'), more('スタンプの設定'));
     if (T === 'tape') box.push(...swatches(S.tpal, S.tape.c, up(v => { S.tape.c = v; }), true), sep(), ...widths([20, 30, 48], S.tape.w, up(v => { S.tape.w = v; })), sep(), btn('全部めくる', () => tapes(true)), btn('全部かくす', () => tapes(false)));
-    if (T === 'lasso') box.push(btn('ページ全体を選択', () => select(pi, new Set(P[pi].els.map(e => e.id)))), clip ? btn('貼り付け', () => paste()) : h('span', { className: 'hint' }, '囲むか、タップで選択'));
+    if (T === 'lasso') box.push(btn('ページ全体を選択', () => select(pi, new Set(P[pi].els.filter(e => !e.lk).map(e => e.id)))), clip ? btn('貼り付け', () => paste()) : h('span', { className: 'hint' }, '囲むか、タップで選択'));
     if (T === 'laser') box.push(seg([[true, '軌跡つき'], [false, '点だけ']], S.laser.trail, up(v => { S.laser.trail = v; }), 'レーザーの種類'), sep(), ...swatches(['#ff2d3f', '#19c95b', '#2a7bff'], S.laser.c, up(v => { S.laser.c = v; })), more('レーザーの設定'));
     if (T === 'hand') box.push(h('span', { className: 'hint' }, 'ドラッグで移動、ダブルタップで拡大'));
     o.replaceChildren(h('div', { className: 'in' }, box));
   }
   function stampIcon(r) { const c = h('canvas', { width: 84, height: 84 }), e = stampEl(r), [w, hh] = Mat.size(e), k = 76 / Math.max(w, hh), x = (84 - w * k) / 2, y = (84 - hh * k) / 2; const go = () => { c.width = 84; Ink.drawEl(c.getContext('2d'), { ...e, w: 2, q: [x, y, x + w * k, y, x + w * k, y + hh * k, x, y + hh * k] }, 'white'); }; go(); Mat.ready(e)?.then(go); return c; }
-  function tapes(open2) { const p = P[pi], t = p.els.filter(e => e.t === 'p'); if (!t.length) return toast('このページにテープはありません'); p.els = p.els.map(e => e.t === 'p' ? { ...e, o: open2 } : e); refresh(p, Ink.boxAll(t)); touch(p); }
+  const flip = (e, on) => e.t === 'p' ? { ...e, o: on } : Ink.gaps(e) ? { ...e, op: on ? Array.from({ length: Ink.gaps(e) }, (_, i) => i) : [] } : e;
+  function tapes(on, all) { let n = 0; for (const p of all ? P : [P[pi]]) { const t = p.els.filter(e => flip(e, on) !== e); if (!t.length) continue; n++; p.els = p.els.map(e => flip(e, on)); refresh(p, Ink.boxAll(t)); touch(p); } if (!n) toast(all ? 'このノートにテープはありません' : 'このページにテープはありません'); else if (all) toast(on ? '答えを全部見せました' : '答えを全部かくしました'); }
   function fontPop(a, cur, fn, size, fsz) { // 書体の一覧。それぞれの書体で名前を表示する
     pop(a, h('div', { className: 'menu fonts' }, Ink.FONTS.map(([k, l, f]) => { Ink.fontCss(k); return h('button', { type: 'button', 'aria-pressed': String((cur || '') === k), onclick: () => { closePop(); fn(k); } }, h('span', { style: { 'font-family': f } }, l), (cur || '') === k ? icon('check') : null); })), fsz ? range('大きさ', 8, 120, 1, Math.round(size), fsz) : null);
   }
@@ -559,8 +610,8 @@ const Ed = (() => {
     const re = () => opts();
     if (T === 'pen') { const k = S.pen.k, [lo, hi] = { pen: [1, 12], ball: [.6, 10], brush: [3, 40] }[k]; pop(a, range('太さ', lo, hi, .2, S.pen.w[k], up(v => { S.pen.w[k] = v; re(); })), toggle('止めると図形に整える', S.pen.hold, up(v => { S.pen.hold = v; })), h('p', { className: 'note' }, '書いたあと、ペンを離さず少し待つと整います。直線、円、三角形、四角形、正五〜八角形、星、放物線、3 次以上の曲線、円弧に対応しています。')); }
     else if (T === 'hl') pop(a, range('太さ', 6, 50, 1, S.hl.w, up(v => { S.hl.w = v; re(); })), toggle('まっすぐ引く', S.hl.line, up(v => { S.hl.line = v; })));
-    else if (T === 'eraser') pop(a, range('大きさ', 4, 80, 1, S.er.w, up(v => { S.er.w = v; re(); })), toggle('蛍光ペンだけ消す', S.er.hl, up(v => { S.er.hl = v; })), btn('このページを全部消す', () => { closePop(); const p = P[pi]; if (p.els.length) { setEls(p, [], null); refresh(p); toast('ページを消しました', '元に戻す', doUndo); } }, 'red wide'));
-    else if (T === 'shape') pop(a, range('太さ', .6, 14, .2, S.shape.w, up(v => { S.shape.w = v; re(); })), toggle('中を塗る', S.shape.fl, up(v => { S.shape.fl = v; })), toggle('点線にする', S.shape.d, up(v => { S.shape.d = v; })), h('div', { className: 'btns' }, btn('図形・立体を選ぶ', () => { closePop(); Ins.picker('fig'); }), btn('グラフ', () => { closePop(); Ins.graphSheet(); }), btn('図・素材', () => { closePop(); Ins.picker(); })));
+    else if (T === 'eraser') pop(a, range('大きさ', 4, 80, 1, S.er.w, up(v => { S.er.w = v; re(); })), toggle('蛍光ペンだけ消す', S.er.hl, up(v => { S.er.hl = v; })), btn('このページを全部消す', () => { closePop(); const p = P[pi]; if (p.els.some(e => !e.lk)) { setEls(p, p.els.filter(e => e.lk), null); refresh(p); toast('ページを消しました', '元に戻す', doUndo); } }, 'red wide'));
+    else if (T === 'shape') pop(a, range('太さ', .6, 14, .2, S.shape.w, up(v => { S.shape.w = v; re(); })), toggle('中を塗る', S.shape.fl, up(v => { S.shape.fl = v; })), range('塗りの濃さ', 5, 100, 5, Math.round((S.shape.fa ?? .18) * 100), up(v => { S.shape.fa = v / 100; }), '%'), toggle('点線にする', S.shape.d, up(v => { S.shape.d = v; })), h('div', { className: 'btns' }, btn('図形・立体を選ぶ', () => { closePop(); Ins.picker('fig'); }), btn('グラフ', () => { closePop(); Ins.graphSheet(); }), btn('図・素材', () => { closePop(); Ins.picker(); })));
     else if (T === 'laser') pop(a, range('太さ', 1, 16, .5, S.laser.w, up(v => { S.laser.w = v; })), range('残る時間', .2, 10, .1, S.laser.life, up(v => { S.laser.life = v; }), '秒'), toggle('離すまで消さない', S.laser.hold, up(v => { S.laser.hold = v; })), toggle('光らせる', S.laser.glow, up(v => { S.laser.glow = v; })), h('label', { className: 'tog' }, h('span', {}, '好きな色'), h('input', { type: 'color', id: 'laserC', value: S.laser.c, oninput: e => { S.laser.c = e.target.value; saveSet(); } })));
     else if (T === 'stamp') pop(a, range('大きさ', 20, 400, 2, S.stamp.w, up(v => { S.stamp.w = v; re(); })), range('かたむき', -180, 180, 5, S.stamp.rot || 0, up(v => { S.stamp.rot = v; }), '°'), btn('文字や色を変える', () => { closePop(); Ins.matSheet(stampEl(S.stamp.cur), null, true); }, 'wide'), h('p', { className: 'note' }, 'タップした所に押せます。押したあとは「選択」で動かしたり消したりできます。'));
     else if (T === 'tape') pop(a, h('p', { className: 'note' }, '答えの上に貼ると隠せます。ペンや指でタップするとめくれます。'));
@@ -569,7 +620,7 @@ const Ed = (() => {
     const u = $('#undoB'), r = $('#redoB'); if (u) { u.disabled = !undo.length; r.disabled = !redo.length; }
     const a = $('#dUndo'); if (a) a.disabled = !undo.length;
   }
-  function status() { chip.replaceChildren(h('button', { type: 'button', onclick: () => overview() }, `${pi + 1} / ${P.length}`)); $('#edTitle').textContent = note.title; const m = $('#markB'); if (m) { m.replaceChildren(icon(P[pi].mark ? 'markf' : 'mark')); m.setAttribute('aria-pressed', String(!!P[pi].mark)); } const d = $('#dPage'); if (d) d.textContent = `${pi + 1}/${P.length}`; }
+  function status() { chip.replaceChildren(h('button', { type: 'button', onclick: () => overview() }, `${pi + 1} / ${P.length}`)); $('#edTitle').textContent = note.title; const m = $('#markB'); if (m) { m.replaceChildren(icon(P[pi].mark ? 'markf' : 'mark')); m.setAttribute('aria-pressed', String(!!P[pi].mark)); } const d = $('#dPage'); if (d) { const n = stepsOf(P[pi]).filter(k => k > (shown.get(P[pi].id) || 0)).length; d.textContent = `${pi + 1}/${P.length}` + (n ? ` あと${n}` : ''); } }
   function topbar() {
     $('#barL').replaceChildren(ib('back', '本棚に戻る', close), ib('undo', '元に戻す', doUndo, { id: 'undoB' }), ib('redo', 'やり直す', doRedo, { id: 'redoB' }));
     $('#barR').replaceChildren(ib('mark', 'ブックマーク', () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); }, { id: 'markB', cls: 'wideonly' }), ib('pages', 'ページ一覧', () => overview(), { cls: 'wideonly' }), ib('plus', '追加', addMenu), ib('tools', '教科の道具', () => Kit.menu()), ib('present', '授業モード', () => setPresent(true), { text: '授業モード', cls: 'cta' }), ib('more', 'メニュー', moreMenu));
@@ -579,7 +630,7 @@ const Ed = (() => {
     { i: 'plus', t: '次のページを追加', fn: () => insertPage(pi + 1) }, { i: 'image', t: '画像を入れる', fn: async () => { const f = await pickFile('image/*', true); if (f.length) addImages(f); } }, mobile && { i: 'camera', t: 'カメラで撮る', fn: async () => { const f = await pickFile('image/*', false, true); if (f.length) addImages(f); } },
     { i: 'book', t: 'PDF のページを追加', fn: async () => { const [f] = await pickFile('application/pdf,.pdf'); if (f) addPdf(f); } }, { i: 'graph', t: '座標軸とグラフ', fn: () => Ins.graphSheet() }, { i: 'cube', t: '図形・立体', fn: () => Ins.picker('fig') }, { i: 'kit', t: '図・素材・スタンプ', fn: () => Ins.picker() }, { i: 'tools', t: '教科の道具(定規、計算、読み上げなど)', fn: () => Kit.menu() }, clip && { i: 'paste', t: '貼り付け', fn: () => paste() }]);
   const moreMenu = e => menu(e.currentTarget, [
-    { i: 'pages', t: 'ページ一覧', fn: overview }, { i: P[pi].mark ? 'markf' : 'mark', t: P[pi].mark ? 'ブックマークを外す' : 'ブックマークする', fn: () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); } }, P[pi].bg.t !== 'pdf' && { i: 'book', t: '用紙を変える', fn: paperSheet }, { i: 'play', t: '書いた順に再生', fn: startReplay }, '-',
+    { i: 'pages', t: 'ページ一覧', fn: overview }, { i: P[pi].mark ? 'markf' : 'mark', t: P[pi].mark ? 'ブックマークを外す' : 'ブックマークする', fn: () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); } }, P[pi].bg.t !== 'pdf' && { i: 'book', t: '用紙を変える', fn: paperSheet }, { i: 'play', t: '書いた順に再生', fn: startReplay }, { i: 'tape', t: '全ページの答えをかくす', fn: () => tapes(false, true) }, P[pi].els.length > 0 && { i: 'lock', t: P[pi].els.every(e => e.lk) ? 'このページの固定を外す' : 'このページの中身を固定する', fn: () => { const p = P[pi], on = !p.els.every(e => e.lk); dropSel(); setEls(p, p.els.map(e => ({ ...e, lk: on ? 1 : undefined })), null); toast(on ? '固定しました。消しゴムや選択で動きません' : '固定を外しました', '元に戻す', doUndo); } }, '-',
     { i: 'share', t: 'PDF で書き出す', fn: () => doExport() }, { i: 'image', t: 'このページを画像で保存', fn: async () => saveFile(`${note.title}-${pi + 1}.png`, await toBlob(await renderPage(P[pi], 2.5), 'image/png')) }, { i: 'folder', t: 'このノートをバックアップ', fn: async () => { await flush(); saveFile(note.title + '.json', await makeBackup([note])); } }, '-',
     { i: 'hand', t: '指の使い方', fn: fingerSheet }, { i: 'trash', t: 'このページを削除', danger: true, fn: () => delPage(pi) }]);
   function fingerSheet() { sheet('指の使い方', [seg([['auto', '自動'], ['draw', '指でも書く'], ['pan', '指は移動だけ']], S.finger, v => { S.finger = v; saveSet(); }, '指の使い方'), h('p', {}, '自動では、Apple Pencil などのペンを使うと、指はスクロールと拡大専用に切り替わります。'), h('ul', { className: 'tips' }, ['2 本指でタップ: 元に戻す', '3 本指でタップ: やり直す', '2 本指でドラッグやピンチ: 移動と拡大', '指でダブルタップ(移動中): 2 倍に拡大、もう一度で全体表示'].map(t => h('li', {}, t)))], null, 'small'); }
@@ -602,17 +653,17 @@ const Ed = (() => {
   /* ---- 授業モード ---- */
   let dock = null, spot = null, curt = null, clock = null;
   function setPresent(v) {
-    if (txt) endText(); dropSel(); if (replay) stopReplay(); present = v; root.classList.toggle('present', v); [dock, spot, curt].forEach(x => x?.remove()); dock = spot = curt = null; if (!v) { clock?.stop(); try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* 任意 */ } }
+    if (txt) endText(); dropSel(); if (replay) stopReplay(); present = v; shown.clear(); for (const p of P) if (p.els.some(e => e.sp)) refresh(p); root.classList.toggle('present', v); [dock, spot, curt].forEach(x => x?.remove()); dock = spot = curt = null; if (!v) { clock?.stop(); try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* 任意 */ } }
     if (v) { buildDock(); if (S.tool === 'lasso' || S.tool === 'text') setTool('pen'); }
     SW = 1; requestAnimationFrame(() => { resize(); if (!v) { cam.z = fitZ(); goPage(pi); } topbar(); });
   }
   function buildDock() {
     dock?.remove(); const T = S.tool, t = (k, l) => h('button', { type: 'button', className: 'ib', 'aria-label': l, title: l, 'aria-pressed': String(T === k), onclick: () => { setTool(k); buildDock(); } }, icon(k)), pal = T === 'pen' ? S.pal : T === 'hl' ? S.hpal : null;
     dock = h('div', { className: 'dock', role: 'toolbar', 'aria-label': '授業モード' },
-      h('div', { className: 'grp' }, ib('back', '前のページ', () => goPage(pi - 1)), h('span', { id: 'dPage' }, `${pi + 1}/${P.length}`), ib('next', '次のページ', () => goPage(pi + 1)), ib('plus', '白紙を追加', () => insertPage(pi + 1))),
+      h('div', { className: 'grp' }, ib('back', '前へ', backward), h('span', { id: 'dPage' }, `${pi + 1}/${P.length}`), ib('next', '次へ', forward), ib('plus', '白紙を追加', () => insertPage(pi + 1))),
       h('div', { className: 'grp' }, t('pen', 'ペン'), t('hl', '蛍光ペン'), t('eraser', '消しゴム'), t('laser', 'レーザーポインター'), t('shape', '図形'), ['pen', 'hl', 'eraser', 'laser', 'shape'].includes(T) ? ib('gear', '道具の設定', e => toolPop(e.currentTarget)) : null, pal && swatches(pal.slice(0, 5), S[T].c, c => { S[T].c = c; saveSet(); buildDock(); }), ib('undo', '元に戻す', doUndo, { id: 'dUndo' })),
       h('div', { className: 'grp' }, h('button', { type: 'button', className: 'ib', 'aria-label': 'スポットライト', title: 'スポットライト', 'aria-pressed': String(!!spot), onclick: () => { toggleSpot(); buildDock(); } }, icon('spot')), h('button', { type: 'button', className: 'ib', 'aria-label': '画面を隠す', title: '画面を隠す', 'aria-pressed': String(!!curt), onclick: () => { toggleCurt(); buildDock(); } }, icon('curtain')), ib('tools', '教科の道具', () => Kit.menu()), ib('timer', 'タイマー', timer), ib('play', '書いた順に再生', startReplay), root.requestFullscreen ? ib('full', '全画面', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('この画面では全画面にできません')); }) : null, ib('x', '授業モードを終わる', () => setPresent(false))));
-    root.append(dock); bars();
+    root.append(dock); bars(); status();
   }
   function dragEl(el, fn) { el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); const m = x => fn(x), u = () => { el.removeEventListener('pointermove', m); }; el.addEventListener('pointermove', m); el.addEventListener('pointerup', u, { once: true }); el.addEventListener('pointercancel', u, { once: true }); }); }
   function toggleSpot() { if (spot) { spot.remove(); spot = null; return; } let r = Math.min(SW, SH) * .2; spot = h('div', { className: 'spot' }, h('i', { 'aria-label': 'スポットライトの大きさ' })); const at = (x, y) => { spot.style.setProperty('--x', x + 'px'); spot.style.setProperty('--y', y + 'px'); spot.style.setProperty('--r', r + 'px'); spot._c = [x, y]; }; stage.append(spot); at(SW / 2, SH / 2); spot.addEventListener('pointermove', e => { if (e.target === spot && e.pointerType === 'mouse' && !e.buttons) at(...local(e)); }); dragEl(spot, e => at(...local(e))); dragEl(spot.firstChild, e => { const [x, y] = local(e), c = spot._c; r = Math.max(50, Math.hypot(x - c[0], y - c[1])); at(...c); }); }

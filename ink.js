@@ -89,6 +89,11 @@ const Ink = (() => {
     if (n > 1) { const a = n * 3 - 3; while (o.length > 3 && Math.hypot(p[a] - o[o.length - 3], p[a + 1] - o[o.length - 2]) < gap) o.length -= 3; o.push(p[a], p[a + 1], p[a + 2]); }
     return o;
   }
+  function tipPath(P, c, L, total, w) { // 手書きの線の終わりに矢印の先を付ける
+    const n = c.length, a = 9 + w * 3, x = c[n - 2], y = c[n - 1]; let i = L.length - 1; while (i > 0 && total - L[i] < a * .8) i--;
+    const t = Math.atan2(y - c[i * 2 + 1], x - c[i * 2]), C = Math.cos(t), S = Math.sin(t), q = (u, v) => [x + C * u - S * v, y + S * u + C * v], h = a * .62;
+    P.moveTo(...q(a * .55, 0)); P.lineTo(...q(-a * .6, h)); P.lineTo(...q(-a * .35, 0)); P.lineTo(...q(-a * .6, -h)); P.closePath();
+  }
   function strokePath(e) {
     let P = paths.get(e);
     if (P) return P;
@@ -105,7 +110,7 @@ const Ink = (() => {
         R.push(Math.max(.15, r));
       }
     }
-    ribbon(P, c, R, !e.sq);
+    ribbon(P, c, R, !e.sq); if (e.ah && total > 4) tipPath(P, c, L, total, e.w);
     paths.set(e, P);
     return P;
   }
@@ -124,7 +129,7 @@ const Ink = (() => {
   function box(e) {
     let b = boxes.get(e);
     if (b) return b;
-    if (e.t === 's') b = ptsBox(e.p, 3, e.w * 1.4 + 1);
+    if (e.t === 's') b = ptsBox(e.p, 3, e.w * 1.4 + 1 + (e.ah ? 8 + e.w * 2.5 : 0));
     else if (e.t === 'h') b = ptsBox(e.q, 2, e.w * (e.s === 'arrow' ? 4 : 1) * (e.st?.lw || 1) + (e.s === 'axes' || e.s === 'graph' ? 30 : 2) + (e.mk ? (e.mk.fs || 16) * 2.6 : 0));
     else if (e.t === 'p') b = ptsBox(e.q, 2, e.w / 2 + 2);
     else if (e.t === 'i') b = ptsBox(imgQuad(e), 2, 1);
@@ -152,16 +157,34 @@ const Ink = (() => {
   function wantFont(e) { const o = fontCss(e.ff); if (!o || waiting.has(e) || (o.ok && document.fonts.check(fontOf(e), e.s))) return; waiting.add(e); fontReady(e).then(() => onFont(e)); }
   const measure = (s, fs, b) => { mc.font = `${b ? 700 : 400} ${fs}px ${FONT}`; return mc.measureText(s).width; };
   const fontOf = e => `${e.b ? 700 : 400} ${e.fs}px ${fam(e.ff)[2]}`;
+  /* 文中の [[言葉]] は穴うめ。言葉ごとに位置を覚えて、テープを重ねて描く */
+  function layoutGaps(e) {
+    const seg = e.s.split(/\[\[([\s\S]*?)\]\]/); if (seg.length < 3) return null;
+    const pad = e.fs * .2, runs = [], lines = ['']; let x = 0, n = -1;
+    const nl = () => { lines.push(''); x = 0; }, put = (t, w, g) => { const l = lines.length - 1, o = runs[runs.length - 1]; lines[l] += t; if (o && o.l === l && o.g === g && o.x + o.w === x) { o.s += t; o.w += w; } else runs.push({ l, g, x, w, s: t }); x += w; };
+    seg.forEach((str, i) => {
+      const gap = i % 2; if (gap) n++; mc.font = fontOf(gap ? { ...e, b: true } : e); if (gap && x) x += pad;
+      str.split('\n').forEach((para, k) => { if (k) nl(); for (const tok of para.match(/[\u0021-\u024f]+|[\s\S]/gu) || []) for (const t of mc.measureText(tok).width > e.w ? tok : [tok]) { const w = mc.measureText(t).width; if (x + w > e.w && x && !(NOHEAD.test(t) && x <= e.w + 1)) nl(); put(t, w, gap ? n : -1); } }); if (gap) x += pad;
+    });
+    return { lines, runs, gaps: n + 1, w: e.w, h: lines.length * e.fs * 1.5 };
+  }
+  const NOHEAD = /^[、。，．・：；？！）」』】〕〉》”’ー〜…ぁぃぅぇぉっゃゅょァィゥェォッャュョ]$/; // 行の頭に置かない文字。前の行の終わりにはみ出させる
+  const gaps = e => e.t === 't' && e.s.includes('[[') ? layoutText(e).gaps || 0 : 0;
+  function gapAt(e, x, y) { // その場所にある穴の番号。なければ -1
+    if (!gaps(e)) return -1; const c = Math.cos(e.r || 0), s = Math.sin(e.r || 0), u = (x - e.x) * c + (y - e.y) * s, v = (y - e.y) * c - (x - e.x) * s, l = Math.floor(v / (e.fs * 1.5)), d = e.fs * .2; return layoutText(e).runs.find(r => r.g >= 0 && r.l === l && u > r.x - d && u < r.x + r.w + d)?.g ?? -1;
+  }
+  const plainText = s => s.replace(/\[\[|\]\]/g, '');
   function layoutText(e) {
     let r = lay.get(e);
     if (r) return r;
+    if (e.s.includes('[[') && (r = layoutGaps(e))) { lay.set(e, r); return r; }
     mc.font = fontOf(e);
     const lines = [];
     for (const para of e.s.split('\n')) {
       let cur = '', cw = 0;
       for (const tok of para.match(/[\u0021-\u024f]+|[\s\S]/gu) || ['']) {
         const w = mc.measureText(tok).width;
-        if (cw + w > e.w && cur) {
+        if (cw + w > e.w && cur && !(NOHEAD.test(tok) && cw <= e.w + 1)) {
           lines.push(cur); cur = ''; cw = 0;
         }
         if (w > e.w && tok.length > 1) { for (const ch of tok) { const k = mc.measureText(ch).width; if (cw + k > e.w && cur) { lines.push(cur); cur = ''; cw = 0; } cur += ch; cw += k; } }
@@ -220,7 +243,7 @@ const Ink = (() => {
       for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, C = Math.cos(a), S = Math.sin(a); c.lineTo(m[0] + ux * C + vx * S, m[1] + uy * C + vy * S); }
       c.closePath();
     } else { c.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) c.lineTo(q[i], q[i + 1]); if (e.s !== 'line' && e.s !== 'path') c.closePath(); }
-    if (e.fl) { c.globalAlpha = .18; c.fill(); c.globalAlpha = 1; }
+    if (e.fl) { c.globalAlpha = e.fa ?? .18; if (e.fc) c.fillStyle = resolve(e.fc, paper); c.fill(); c.globalAlpha = 1; c.fillStyle = col; }
     c.stroke(); c.setLineDash([]); if (e.mk) Shape.marks(c, e, col, paper);
   }
   function drawEl(c, e, paper, getImg) {
@@ -242,7 +265,15 @@ const Ink = (() => {
       if (e.ff) wantFont(e);
       const L = layoutText(e);
       c.save(); c.translate(e.x, e.y); c.rotate(e.r || 0); c.font = fontOf(e); c.fillStyle = resolve(e.c, paper); c.textBaseline = 'middle'; c.textAlign = 'left';
-      L.lines.forEach((s, i) => c.fillText(s, 0, (i + .5) * e.fs * 1.5));
+      if (L.runs) {
+        const dark = isDark(paper), d = e.fs * .16, bold = fontOf({ ...e, b: true }), base = c.font, col = c.fillStyle, tape = e.tc || (dark ? '#7cc9b0' : '#f29bb0');
+        for (const r of L.runs) {
+          const y = (r.l + .5) * e.fs * 1.5; if (r.g < 0) { c.font = base; c.fillStyle = col; c.fillText(r.s, r.x, y); continue; }
+          const x0 = r.x - d, w = r.w + d * 2, h = e.fs * 1.36, y0 = y - h / 2;
+          if (e.op?.includes(r.g)) { c.font = bold; c.fillStyle = dark ? '#ffe45c' : '#d92b2b'; c.fillText(r.s, r.x, y); c.strokeStyle = tape; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.strokeRect(x0, y0, w, h); c.setLineDash([]); }
+          else { c.save(); c.fillStyle = tape; c.beginPath(); c.rect(x0, y0, w, h); c.fill(); c.clip(); c.strokeStyle = '#ffffff59'; c.lineWidth = 5; c.beginPath(); for (let x = -h; x < w + h; x += 15) { c.moveTo(x0 + x, y0 + h); c.lineTo(x0 + x + h, y0); } c.stroke(); c.restore(); }
+        }
+      } else L.lines.forEach((s, i) => c.fillText(s, 0, (i + .5) * e.fs * 1.5));
       c.restore();
     } else if (e.t === 'p') {
       const [x1, y1, x2, y2] = e.q, len = Math.hypot(x2 - x1, y2 - y1);
@@ -411,5 +442,5 @@ const Ink = (() => {
     const a = Math.atan2(y2 - y1, x2 - x1), k = Math.round(a / (Math.PI / 4)) * Math.PI / 4, l = Math.hypot(x2 - x1, y2 - y1);
     return Math.abs(a - k) < .06 ? [x1, y1, x1 + l * Math.cos(k), y1 + l * Math.sin(k)] : [x1, y1, x2, y2];
   }
-  return { FONTS, fam, fontCss, fontReady, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
+  return { FONTS, fam, fontCss, fontReady, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, gaps, gapAt, plainText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
 })();
