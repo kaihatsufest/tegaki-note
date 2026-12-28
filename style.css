@@ -6,7 +6,7 @@ html,body{height:var(--vh,100%);margin:0;overscroll-behavior:none}
 /* iPadOS 26 以降は、画面上端に不透明な固定要素がないと内容にぼかしがかかる。何も描かない帯で防ぐ */
 #topband{position:fixed;top:0;left:0;right:0;height:max(12px,env(safe-area-inset-top));background-color:light-dark(#1f3fd1,#16246e);-webkit-background-clip:text;background-clip:text;pointer-events:none;z-index:2147483647}
 body:has(#ed:not([hidden])){background:var(--desk)}body:has(#ed:not([hidden])) #topband{background-color:light-dark(#ffffff,#23262d)}body:has(#ed.present) #topband{background-color:#0f1114}
-body{background:var(--bg);color:var(--ink);font:500 16px/1.55 var(--f);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.55 var(--f);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #f2b705;outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

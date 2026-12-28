@@ -49,7 +49,7 @@ const Lib = (() => {
   function moveSheet(n) { const s = sheet('フォルダーへ移動', h('div', { className: 'menu' }, [{ id: null, title: 'フォルダーなし' }, ...Store.live('f')].map(f => h('button', { type: 'button', onclick: () => { n.folder = f.id; Store.saveNote(n, true); s.close(); } }, icon('folder'), h('span', {}, f.title), n.folder === f.id ? icon('check') : null)), h('button', { type: 'button', onclick: async () => { s.close(); const f = await addFolder(); if (f) { n.folder = f.id; Store.saveNote(n, true); } } }, icon('plus'), h('span', {}, '新しいフォルダー'))), null, 'small'); }
   async function addFolder() { const t = await promptBox('新しいフォルダー', '', '作成'); if (!t) return; const f = { id: Ink.uid(), k: 'f', title: t }; await Store.saveNote(f); return f; }
   const folderMenu = (e, f) => menu(e.currentTarget, [{ i: 'pen', t: '名前を変える', fn: async () => { const t = await promptBox('フォルダー名', f.title); if (t) { f.title = t; Store.saveNote(f); } } }, { i: 'trash', t: 'フォルダーを削除', danger: true, fn: async () => { if (await confirmBox('フォルダーを削除しますか', '中のノートは消えず、「すべて」に残ります。', '削除する', true)) { for (const n of Store.live('n')) if (n.folder === f.id) { n.folder = null; Store.saveNote(n, true); } tab = 'all'; Store.destroy(f.id); } } }]);
-  const libMenu = e => menu(e.currentTarget, [{ i: 'share', t: 'すべてバックアップ', fn: async () => { const l = Store.live('n').filter(n => !n.trash); if (!l.length) return toast('ノートがまだありません'); toast('バックアップを作っています'); const d = new Date(); saveFile(`手書きノート-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`, await makeBackup(l)); } }, { i: 'paste', t: 'バックアップから戻す', fn: async () => importFile(await pickFile('.json,application/json')) }, { i: 'folder', t: '新しいフォルダー', fn: addFolder }, { i: 'down', t: sort === 'u' ? '名前順に並べる' : '新しい順に並べる', fn: () => { sort = sort === 'u' ? 't' : 'u'; draw(); } }, { i: 'graph', t: 'サンプルノートを開く', fn: sample }]);
+  const libMenu = e => menu(e.currentTarget, [{ i: 'share', t: 'すべてバックアップ', fn: async () => { const l = Store.live('n').filter(n => !n.trash); if (!l.length) return toast('ノートがまだありません'); toast('バックアップを作っています'); const d = new Date(); saveFile(`手書きノート-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`, await makeBackup(l)); } }, { i: 'paste', t: 'バックアップから戻す', fn: async () => importFile(await pickFile('.json,application/json')) }, { i: 'folder', t: '新しいフォルダー', fn: addFolder }, { i: 'down', t: sort === 'u' ? '名前順に並べる' : '新しい順に並べる', fn: () => { sort = sort === 'u' ? 't' : 'u'; draw(); } }, { i: 'graph', t: 'サンプルを開く', fn: samples }]);
 
   let cards = new Map();
   function cover(n) {
@@ -66,12 +66,17 @@ const Lib = (() => {
     let list = all.filter(n => tab === 'trash' ? n.trash : !n.trash && (tab === 'all' || (tab === 'star' ? n.star : n.folder === tab))).map(n => [n, hits(n)]).filter(x => x[1] !== null);
     list.sort((a, b) => sort === 'u' ? b[0].u - a[0].u : a[0].title.localeCompare(b[0].title, 'ja', { numeric: true }));
     const sh = $('#shelf'), folder = fs.find(f => f.id === tab);
-    if (!all.length) return sh.replaceChildren(h('div', { className: 'empty' }, h('div', { className: 'stack' }, ['wave', 'dots', 'band'].map((p, i) => h('div', { className: 'cov', 'data-p': p, style: { '--c': COVERS[[2, 4, 0][i]] } }, p === 'band' ? h('span', { className: 'lab' }, '最初の 1 冊') : null))), h('div', {}, h('h2', {}, '最初のノートを作りましょう'), h('p', {}, 'ノートはこの端末の中だけに保存されます。'), h('div', { className: 'btns' }, btn('新しいノート', newSheet, 'main'), btn('PDF を開く', async () => importFile(await pickFile('application/pdf,.pdf'))), btn('サンプルを開く', sample)))));
+    if (!all.length) return sh.replaceChildren(h('div', { className: 'empty' }, h('div', { className: 'stack' }, ['wave', 'dots', 'band'].map((p, i) => h('div', { className: 'cov', 'data-p': p, style: { '--c': COVERS[[2, 4, 0][i]] } }, p === 'band' ? h('span', { className: 'lab' }, '最初の 1 冊') : null))), h('div', {}, h('h2', {}, '最初のノートを作りましょう'), h('p', {}, 'ノートはこの端末の中だけに保存されます。'), h('div', { className: 'btns' }, btn('新しいノート', newSheet, 'main'), btn('PDF を開く', async () => importFile(await pickFile('application/pdf,.pdf'))), btn('サンプルを開く', samples)))));
     const make = [tab !== 'trash' && !nq ? h('div', { className: 'card' }, h('button', { type: 'button', className: 'open', onclick: newSheet }, h('div', { className: 'cov new' }, icon('plus'))), h('div', { className: 'meta' }, h('b', {}, '新しいノート'))) : null, ...list.map(([n, hit]) => h('div', { className: 'card' }, h('button', { type: 'button', className: 'open', 'aria-label': n.title + ' を開く', onclick: () => n.trash ? toast('本棚に戻すと開けます') : Ed.open(n.id, hit === '' ? undefined : hit) }, cover(n)), h('div', { className: 'meta' }, h('div', {}, h('b', {}, n.title), h('small', {}, hit === '' ? `${day(n.u)}・${n.pages.length}p` : `${hit + 1} ページ目に一致`)), n.star ? icon('starf') : null, ib('more', n.title + ' の操作', e => noteMenu(e, n)))))];
     sh.replaceChildren(folder ? h('div', { className: 'fhead' }, h('h2', {}, folder.title), ib('more', 'フォルダーの操作', e => folderMenu(e, folder))) : '', h('div', { className: 'gridn' }, make.filter(Boolean)), !list.length ? h('p', { className: 'none' }, nq ? '一致するノートはありません。' : tab === 'trash' ? 'ゴミ箱は空です。' : tab === 'star' ? 'お気に入りにしたノートがここに並びます。' : 'このフォルダーは空です。') : '');
   }
 
-  /* サンプル: 二次関数の解説 */
+  /* サンプル。開くたびに新しい 1 冊を作るので、書きこんでも元は変わらない */
+  function samples() {
+    const s = sheet('サンプルを開く', h('div', { className: 'menu' }, [['globe', '地理の授業「日本の気候」', '8 ページ。導入からまとめまで', geo], ['graph', '数学「二次関数の解説」', '1 ページ。グラフと式の説明', sample]].map(([i, t, d, fn]) => h('button', { type: 'button', onclick: () => { s.close(); fn(); } }, icon(i), h('span', {}, t, h('small', { style: { display: 'block', color: 'var(--sub)' } }, d))))), null, 'small');
+  }
+  async function geo() { const { pages, ...n } = Lesson.geo(), note = await create(mkNote({ ...n, folder: null }), pages.map(p => ({ ...blank('w', p.bg), els: p.els, mark: p.mark }))); Ed.open(note.id); }
+  /* 二次関数の解説 */
   async function sample() {
     let ts = Date.now() - 60000; const E = [], T = (s, x, y, fs, c = 'ink', b = false, w = 700) => E.push({ id: Ink.uid(), t: 't', x, y, w, fs, c, b, s, ts: ts += 500 });
     const st = (k, c, w, f, n = 40) => { const p = []; for (let i = 0; i <= n; i++) { const [x, y] = f(i / n); p.push(x, y, .5 + .22 * Math.sin(i / n * 6)); } E.push({ id: Ink.uid(), t: 's', k, c, w, p, ts: ts += 900, du: 700, ...(k === 'hl' ? { sq: 1 } : {}) }); };
@@ -98,5 +103,5 @@ const Lib = (() => {
     hot?.snapshot?.(() => { Ed.flush(); return Ed.state || {}; }); hot?.ready ? hot.ready(boot) : boot(hot?.data);
     if (!window.claude?.use && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('新しい版を使えます', '更新する', async () => { await Ed.flush(); location.reload(); }); }); }
   })();
-  return { draw, sample };
+  return { draw, sample, geo };
 })();
