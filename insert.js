@@ -138,6 +138,7 @@ const Ins = (() => {
       body.replaceChildren(...subs.flatMap(sb => [sb ? h('h3', {}, sb) : null, h('div', { className: 'mgrid' }, L.filter(m => (m.sub || '') === sb).map(matTile))]).filter(Boolean), k === 'スタンプ' ? btn('自分の言葉でスタンプを作る', () => { close(); matSheet(Mat.make('seal', { s: 'ナイス！' })); }, 'wide') : '');
     };
     const s = sheet(choice ? '絵を選ぶ' : '図・素材・スタンプ', [h('div', { className: 'pfind' }, find), choice ? '' : seg(tabs, cur, show, '種類'), head, body], null, 'wide pick'); show(cur); $('.pick .seg [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (!Mat.full && !choice) Mat.extra().then(() => { if (body.isConnected) find.value.trim() ? search(find.value) : show(cur); }, () => {});
   }
   const put = async e => { await Mat.ready(e); const [w, hh] = Mat.size(e), k = e.k === 'ill' || e.k === 'emoji' ? 1.4 : 1; Ed.insert(e, w * k, hh * k); };
   function useStamp(s) { const S = Ed.S, key = JSON.stringify(s); S.stamp.cur = s; S.stamp.rec = [s, ...S.stamp.rec.filter(x => JSON.stringify(x) !== key)].slice(0, 9); Ed.saveSet(); }

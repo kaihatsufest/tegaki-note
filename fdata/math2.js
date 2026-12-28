@@ -27,6 +27,8 @@ Fml.book('数学', String.raw`
 大公¦ウォリスの積分¦\int_0^{\frac{\pi}{2}}\sin^nx\,dx=\frac{n-1}{n}\cdot\frac{n-3}{n-2}\cdots\\\text{最後は }n\text{ が偶数なら }\frac12\cdot\frac{\pi}{2},\ \text{奇数なら }\frac23¦$\cos^nx$ でも同じ値。$n\geqq2$。
 大公¦スターリングの公式¦n!\approx\sqrt{2\pi n}\left(\frac{n}{e}\right)^n¦$n$ が大きいとき。
 大公¦おもな不定積分¦\int\frac{dx}{x^2+a^2}=\frac1a\arctan\frac{x}{a}+C\\\int\frac{dx}{\sqrt{a^2-x^2}}=\arcsin\frac{x}{a}+C\\\int\frac{dx}{\sqrt{x^2+A}}=\log\left|x+\sqrt{x^2+A}\right|+C¦$a>0$, $A\neq0$。
+大理¦ワイエルシュトラスの M 判定法¦|f_n(x)|\le M_n,\quad\sum_{n=1}^{\infty}M_n<\infty¦このとき $\sum f_n(x)$ は一様収束する。各 $f_n$ が連続なら和も連続で、項別積分ができる。
+大理¦ルベーグの優収束定理¦\lim_{n\to\infty}\int f_n\,d\mu=\int f\,d\mu¦可測関数 $f_n$ がほとんどいたるところ $f$ に収束し、$n$ によらない可積分な $g$ で $|f_n|\le g$ と押さえられるとき。極限と積分の順序を入れかえられる。
 # 多変数の微積分
 大定¦偏微分¦\frac{\partial f}{\partial x}=\lim_{h\to0}\frac{f(x+h,y)-f(x,y)}{h}¦
 大理¦シュワルツの定理¦\frac{\partial^2f}{\partial x\partial y}=\frac{\partial^2f}{\partial y\partial x}¦2 階の偏導関数が連続のとき、微分の順番を入れかえられる。
@@ -40,6 +42,7 @@ Fml.book('数学', String.raw`
 大公¦極座標と球座標のヤコビアン¦dx\,dy=r\,dr\,d\theta\\dx\,dy\,dz=r^2\sin\theta\,dr\,d\theta\,d\varphi¦
 大理¦フビニの定理¦\iint_Df\,dx\,dy=\int_a^b\left(\int_{c}^{d}f(x,y)\,dy\right)dx¦長方形 $[a,b]\times[c,d]$ の上で連続な関数は、くり返しの積分で計算できる。
 大公¦曲面積¦S=\iint_D\sqrt{1+f_x^2+f_y^2}\,dx\,dy¦曲面 $z=f(x,y)$ の面積。
+大理¦逆関数定理¦\det J_f(\boldsymbol{a})\neq0¦$C^1$ 級の写像 $f:\mathbb{R}^n\to\mathbb{R}^n$ は、ヤコビ行列式が 0 でない点 $\boldsymbol{a}$ の近くで、$C^1$ 級の逆写像をもつ。
 # ベクトル解析
 大定¦勾配・発散・回転¦\nabla f=\left(\frac{\partial f}{\partial x},\frac{\partial f}{\partial y},\frac{\partial f}{\partial z}\right)\\\nabla\cdot\boldsymbol{A}=\frac{\partial A_x}{\partial x}+\frac{\partial A_y}{\partial y}+\frac{\partial A_z}{\partial z}\\\nabla\times\boldsymbol{A}=\begin{vmatrix}\boldsymbol{i}&\boldsymbol{j}&\boldsymbol{k}\\\partial_x&\partial_y&\partial_z\\A_x&A_y&A_z\end{vmatrix}¦
 大定¦外積¦\boldsymbol{a}\times\boldsymbol{b}=(a_2b_3-a_3b_2,\ a_3b_1-a_1b_3,\ a_1b_2-a_2b_1)\\|\boldsymbol{a}\times\boldsymbol{b}|=|\boldsymbol{a}||\boldsymbol{b}|\sin\theta¦大きさは 2 つのベクトルがつくる平行四辺形の面積。向きは両方に垂直(右ねじ)。¦.O20,64 .A84,72 .B66,38 .C20,8 .D130,46 OA> OB> OC>* t66,78:\boldsymbol{a} t50,42:\boldsymbol{b} t44,12:\boldsymbol{a}\times\boldsymbol{b}
@@ -81,6 +84,9 @@ Fml.book('数学', String.raw`
 大定¦2 次形式の正定値¦\boldsymbol{x}^TA\boldsymbol{x}>0\ (\boldsymbol{x}\neq\boldsymbol{0})¦実対称行列 $A$ の固有値がすべて正であることと同値。
 大定¦行列の指数関数¦e^{A}=\sum_{n=0}^{\infty}\frac{A^n}{n!}¦$\boldsymbol{x}'=A\boldsymbol{x}$ の解は $\boldsymbol{x}=e^{tA}\boldsymbol{x}_0$。
 大理¦コーシー・シュワルツの不等式(内積空間)¦|\langle\boldsymbol{x},\boldsymbol{y}\rangle|\le\|\boldsymbol{x}\|\,\|\boldsymbol{y}\|¦
+大公¦正規方程式(最小二乗法)¦A^{\mathrm{T}}A\boldsymbol{x}=A^{\mathrm{T}}\boldsymbol{b}¦$A\boldsymbol{x}=\boldsymbol{b}$ に解がないとき、ずれ $\|A\boldsymbol{x}-\boldsymbol{b}\|$ をいちばん小さくする $\boldsymbol{x}$ が満たす式。
+大定¦LU 分解と QR 分解¦A=LU,\quad A=QR¦$L$ は下三角行列、$U$ と $R$ は上三角行列、$Q$ は直交行列(ユニタリ行列)。LU 分解は、行の入れかえ $PA=LU$ が必要なことがある。
+大理¦シルベスターの慣性法則¦¦実 2 次形式を正則な変数変換で平方の和と差に直すとき、プラスの項の数とマイナスの項の数は、変換の選び方によらず決まる。
 # 微分方程式
 大公¦変数分離形¦\frac{dy}{dx}=f(x)g(y)\ \Rightarrow\ \int\frac{dy}{g(y)}=\int f(x)\,dx+C¦
 大公¦1 階線形微分方程式¦y'+P(x)y=Q(x)\\y=e^{-\int P\,dx}\left(\int Qe^{\int P\,dx}dx+C\right)¦
@@ -95,6 +101,8 @@ Fml.book('数学', String.raw`
 大公¦熱伝導方程式¦\frac{\partial u}{\partial t}=k\frac{\partial^2u}{\partial x^2}¦
 大公¦波動方程式¦\frac{\partial^2u}{\partial t^2}=c^2\frac{\partial^2u}{\partial x^2}\\u=f(x-ct)+g(x+ct)¦下の式はダランベールの解。
 大公¦ロジスティック方程式¦\frac{dN}{dt}=rN\left(1-\frac{N}{K}\right)\\N=\frac{K}{1+Ce^{-rt}}¦人口や生物の数の増え方のモデル。$K$ は環境収容力。
+大公¦定数変化法(2 階)¦y_p=u_1y_1+u_2y_2\\u_1'y_1+u_2'y_2=0,\quad u_1'y_1'+u_2'y_2'=r(x)¦$y''+p(x)y'+q(x)y=r(x)$ の特殊解。$y_1$, $y_2$ は右辺を 0 とした方程式の基本解。
+大定¦方向場と解曲線¦y'=f(x,y)¦平面の各点に傾き $f(x,y)$ の短い線を引いた図。初めの点を決めて線に沿ってたどると、解のグラフのおよその形がわかる。
 # フーリエ解析とラプラス変換
 大公¦フーリエ級数¦f(x)=\frac{a_0}{2}+\sum_{n=1}^{\infty}(a_n\cos nx+b_n\sin nx)\\a_n=\frac1\pi\int_{-\pi}^{\pi}f(x)\cos nx\,dx\\b_n=\frac1\pi\int_{-\pi}^{\pi}f(x)\sin nx\,dx¦周期 $2\pi$ の関数。
 大公¦複素フーリエ級数¦f(x)=\sum_{n=-\infty}^{\infty}c_ne^{inx}\\c_n=\frac{1}{2\pi}\int_{-\pi}^{\pi}f(x)e^{-inx}dx¦
@@ -166,6 +174,12 @@ Fml.book('数学', String.raw`
 大法¦最尤推定¦L(\theta)=\prod_{i=1}^{n}f(x_i;\theta)¦尤度 $L$ を最大にする $\theta$ を推定値とする。
 大定¦第 1 種・第 2 種の誤り¦\alpha=P(H_0\text{を棄却}\mid H_0\text{が正しい})\\\beta=P(H_0\text{を棄却しない}\mid H_0\text{が誤り})¦検出力は $1-\beta$。
 大公¦マルコフ連鎖の定常分布¦\boldsymbol{\pi}P=\boldsymbol{\pi},\quad\sum_i\pi_i=1¦$P$ は推移確率行列。
+大理¦マルコフの不等式¦P(X\ge a)\le\frac{E[X]}{a}¦$X\ge0$, $a>0$ のとき。チェビシェフの不等式はここから導ける。
+大理¦イェンセンの不等式¦f(E[X])\le E[f(X)]¦$f$ が下に凸の関数のとき。上に凸なら不等号の向きが逆になる。
+大公¦分散の加法と共分散¦V(X+Y)=V(X)+V(Y)+2\,\text{Cov}(X,Y)¦$X$, $Y$ が無相関(独立ならば必ず無相関)なら、共分散の項は 0 になる。
+大公¦一元配置分散分析¦S_T=S_A+S_E\\F=\frac{S_A/(k-1)}{S_E/(N-k)}¦$S_A$ は群の間の平方和、$S_E$ は群の中の平方和、$k$ は群の数、$N$ は全体の数。$k$ 個の平均が等しいかどうかを $F$ 分布で調べる。
+大公¦相関係数の検定¦t=r\sqrt{\frac{n-2}{1-r^2}}¦母相関が 0 かどうかを、自由度 $n-2$ の $t$ 分布で調べる。2 変量正規分布からの標本とみなせるとき。
+大理¦クラメール・ラオの下限¦V(\hat{\theta})\ge\frac{1}{nI(\theta)}\\I(\theta)=E\left[\left(\frac{\partial}{\partial\theta}\log f(X;\theta)\right)^2\right]¦独立な $n$ 個の標本から作る不偏推定量の分散の下限。$I(\theta)$ は 1 個あたりのフィッシャー情報量。
 # 数値計算
 大公¦ニュートン法¦x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}¦$f(x)=0$ の解を求める。¦+10,68 ~22,82,40,72,56,52,70,28,80,6* .A72,24 .B52,68 .D72,68 AB AD- t74,76:x_n t50,76:x_{n+1}
 大公¦台形公式¦\int_a^bf(x)\,dx\approx\frac{h}{2}\left\{f(x_0)+2\sum_{i=1}^{n-1}f(x_i)+f(x_n)\right\}¦$h=\frac{b-a}{n}$。
@@ -181,4 +195,5 @@ Fml.book('数学', String.raw`
 大理¦四色定理¦¦平面上の地図は、4 色あれば、となり合う国が違う色になるように塗り分けられる。
 大公¦カタラン数¦C_n=\frac{1}{n+1}\binom{2n}{n}¦1, 1, 2, 5, 14, 42, …。かっこの正しい並べ方の数など。
 大理¦ゲーデルの不完全性定理¦¦自然数論を含む、無矛盾で公理が機械的に数え上げられる体系には、証明も反証もできない命題がある。また、その体系の無矛盾性をその体系の中では証明できない。
+大理¦最大フロー最小カット定理¦\text{最大流量}=\text{最小カットの容量}¦ネットワークで始点から終点へ流せる量の最大は、始点と終点を切りはなす辺の集まりの容量の最小に等しい。
 `, 1);

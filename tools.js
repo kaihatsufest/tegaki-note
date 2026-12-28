@@ -5,7 +5,7 @@ const Kit = (() => {
   const shuffle = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = rnd(i + 1); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 
   /* ---- 窓 ---- */
-  let top = 20;
+  let top = 20, more = null; // more は tools2.js の道具。初めて使うときに読む
   function win(id, title, build, w = 340) {
     if (wins.has(id)) return wins.get(id).front();
     const off = [], body = h('div', { className: 'twb' }), head = h('header', {}, h('b', {}, title), ib('x', title + 'を閉じる', () => close())), el = h('section', { className: 'tw', role: 'dialog', 'aria-label': title, style: { width: w + 'px' } }, head, body), n = wins.size;
@@ -220,19 +220,22 @@ const Kit = (() => {
   function score(b) { const D = K.score || { n: ['赤', '青'], s: [0, 0] }, C = ['#d92b2b', '#1f3fd1', '#12805c', '#b06a00', '#6a3fc4', '#59606b'], g = h('div', { className: 'scores' }); let st = 1; const sv = () => keep('score', D), draw = () => { g.replaceChildren(...D.n.map((n, i) => { const o = h('b', {}, D.s[i]), by = k => { D.s[i] += k * st; o.textContent = D.s[i]; sv(); }; return h('div', { style: { background: C[i] } }, h('input', { type: 'text', value: n, 'aria-label': `チーム ${i + 1} の名前`, oninput: e => { D.n[i] = e.target.value; sv(); } }), o, h('div', {}, btn('−', () => by(-1)), btn('＋', () => by(1)))); })); }; b.append(g, seg([[1, '1 点'], [5, '5 点'], [10, '10 点']], 1, v => { st = v; }, '1 回の点数'), range('チームの数', 2, 6, 1, D.n.length, v => { while (D.n.length < v) { D.n.push(['赤', '青', '緑', '黄', '紫', '灰'][D.n.length]); D.s.push(0); } D.n.length = D.s.length = v; sv(); draw(); }), bar(btn('0 点に戻す', () => { D.s.fill(0); sv(); draw(); }), putB(() => D.n.map((n, i) => `${n}: ${D.s[i]} 点`).join('\n')))); draw(); }
 
   /* ---- 一覧 ---- */
-  const TABS = ['ページの上', '算数・数学', '理科', '国語・英語', '社会', '音楽', '授業'], T = [
-    ['ruler', 0, '定規', 'ふちに沿ってまっすぐ引く。長さも出る', '📏', () => Gauge.show('ruler')], ['protr', 0, '分度器', '角度を測る、角をかく', '📐', () => Gauge.show('protr')], ['comp', 0, 'コンパス', '円や弧をかく', '⭕', () => Gauge.show('comp')],
+  const TABS = ['ページの上', '算数・数学', '理科', '国語・英語', '社会', '音楽', '情報', '授業'], T = [
+    ['ruler', 0, '定規', 'ふちに沿ってまっすぐ引く。長さも出る', '📏', () => Gauge.show('ruler')], ['protr', 0, '分度器', '角度を測る、角をかく', '📐', () => Gauge.show('protr')], ['comp', 0, 'コンパス', '円や弧をかく', '⭕', () => Gauge.show('comp')], ['tri45', 0, '三角定規(45°)', '平行線、垂線、45° の線', '◺', () => Gauge.show('tri45')], ['tri30', 0, '三角定規(30°・60°)', '平行線、垂線、30° と 60° の線', '◿', () => Gauge.show('tri30')],
     ['calc', 1, '電卓', '√、べき、三角関数、履歴', '🧮', calc, 320], ['frac', 1, '分数の計算', '通分と約分、途中の式', '½', frac], ['quad', 1, '2 次方程式', '解、因数分解、頂点、グラフ', 'x²', quad], ['simul', 1, '連立方程式', '2 つの式を解く', '{ }', simul, 420], ['factor', 1, '素因数分解・約数', '最大公約数、最小公倍数', '2·3', factor], ['stats', 1, 'データの分析', '平均、分散、箱ひげ図', '📊', stats], ['units', 1, '単位の変換', '長さ、面積、重さ、時間など', 'cm', units], ['dice', 1, 'さいころとコイン', '確率の実験、回数のグラフ', '🎲', dice], ['base', 1, '2 進数・16 進数', '割り算の手順つき', '01', base], ['formula', 1, '公式の計算', '速さ、割合、三平方など', 'ƒ', (b, w) => formula(b, w, '速さ・時間・道のり')],
+    ['matrix', 1, '行列の計算', '積、行列式、逆行列、固有値', '[ ]', 'matrix', 380], ['calculus', 1, '接線と面積', '微分係数、長方形で近づける面積', '∫', 'calculus', 360], ['test', 1, '検定と信頼区間', 't 検定、比率、χ² 検定', 'σ', 'test', 360],
     ['table', 2, '元素の周期表', '118 元素の名前、原子量など', '⚛️', table, 560], ['mole', 2, '式量と mol', '質量、物質量、粒子の数', 'mol', mole], ['react', 2, '化学反応式', '係数を自動で合わせる', '🧪', react], ['formula2', 2, '理科の公式', 'オームの法則、密度、圧力など', '⚡', (b, w) => formula(b, w, 'オームの法則')],
+    ['wave', 2, '波の重ね合わせ', '定常波、うなりを動かして見る', '🌊', 'wave', 360], ['titration', 2, '中和滴定', '1 滴ずつ加えて pH と色を見る', '💧', 'titration', 360], ['circuit', 2, '回路の計算', '直列、並列の電流と電圧', '🔋', 'circuit', 360], ['molecule', 2, '立体の分子', '指で回して形を見る', '⚛', 'molecule', 360], ['sun', 2, '太陽の動き', '緯度と日付で南中高度、昼の長さ', '☀️', 'sun', 360], ['moon', 2, '月の形', '月齢と見える時刻', '🌙', 'moon', 360],
     ['fbook', 1, '公式集', '小学校から大学までの公式、定義、定理', '∑', null],
     ['speak', 3, '読み上げ', '英語や日本語の文を声で読む', '🔊', speak], ['cards', 3, '単語カード', 'めくって覚える', '🃏', cards], ['mora', 3, '俳句・短歌の音', '五七五を数える', '五七五', mora],
-    ['era', 4, '西暦と和暦', '世紀、時代、干支', '📜', era], ['world', 4, '世界の時刻', '時差を調べる', '🌏', world], ['formula3', 4, '縮尺・人口密度', '地図や為替の計算', '🗺️', (b, w) => formula(b, w, '地図の縮尺')],
-    ['metro', 5, 'メトロノーム', '速さと拍子', '🎵', metro], ['piano', 5, '弾ける鍵盤', '弾いた音を楽譜にする', '🎹', piano, 560],
-    ['timer', 6, 'タイマー', '残り時間を大きく出す', '⏲️', null], ['watch', 6, 'ストップウォッチ', 'ラップも測れる', '⏱️', watch], ['roulette', 6, '指名ルーレット', '番号や名前で選ぶ', '🎯', roulette], ['groups', 6, '班分け', 'ランダムに分ける', '👥', groups], ['score', 6, '得点板', '2〜6 チーム', '🏆', score]];
-  function open(id) { const t = T.find(x => x[0] === id); K.rec = [id, ...(K.rec || []).filter(x => x !== id)].slice(0, 6); Ed.saveSet(); if (id === 'timer') return Ed.timer(); if (id === 'fbook') return Fml.open(); if (!t[1]) return t[5](); win(id, t[2], t[5], Math.min(innerWidth - 16, t[6] || 340)); }
+    ['era', 4, '西暦と和暦', '世紀、時代、干支', '📜', era], ['world', 4, '世界の時刻', '時差を調べる', '🌏', world], ['formula3', 4, '縮尺・人口密度', '地図や為替の計算', '🗺️', (b, w) => formula(b, w, '地図の縮尺')], ['years', 4, '年数の差と同じころ', '紀元前もふくめて数える', '⏳', 'years', 380],
+    ['metro', 5, 'メトロノーム', '速さと拍子', '🎵', metro], ['piano', 5, '弾ける鍵盤', '弾いた音を楽譜にする', '🎹', piano, 560], ['chords', 5, '和音(コード)', '音を鳴らして五線譜にする', '🎶', 'chords', 380],
+    ['logic', 6, '真理値表', '2 つの論理式が同じか調べる', '¬∧', 'logic', 380], ['sorting', 6, '並べかえと探索', '手順を 1 つずつ動かす', '📶', 'sorting', 360], ['turtle', 6, '命令で図をかく', '前へ、右へ、くり返す', '🐢', 'turtle', 360],
+    ['timer', 7, 'タイマー', '残り時間を大きく出す', '⏲️', null], ['watch', 7, 'ストップウォッチ', 'ラップも測れる', '⏱️', watch], ['roulette', 7, '指名ルーレット', '番号や名前で選ぶ', '🎯', roulette], ['groups', 7, '班分け', 'ランダムに分ける', '👥', groups], ['score', 7, '得点板', '2〜6 チーム', '🏆', score]];
+  function open(id) { const t = T.find(x => x[0] === id); K.rec = [id, ...(K.rec || []).filter(x => x !== id)].slice(0, 6); Ed.saveSet(); if (id === 'timer') return Ed.timer(); if (id === 'fbook') return Fml.open(); if (!t[1]) return t[5](); if (typeof t[5] === 'string') { const go = () => win(id, t[2], more[t[5]], Math.min(innerWidth - 16, t[6])); if (more) return go(); return Mat.extra().then(() => script('tools2.js')).then(go).catch(() => toast('道具を読み込めませんでした')); } win(id, t[2], t[5], Math.min(innerWidth - 16, t[6] || 340)); }
   function menu() {
     const card = t => h('button', { type: 'button', className: 'tcard', 'aria-pressed': String(Gauge.on(t[0]) || wins.has(t[0])), onclick: () => { s.close(); open(t[0]); } }, h('i', { 'aria-hidden': 'true' }, t[4]), h('b', {}, t[2]), h('span', {}, t[3])), box = h('div', { className: 'tbody' }), fill = v => { keep('tab', v); const R = (K.rec || []).map(id => T.find(x => x[0] === id)).filter(Boolean); box.replaceChildren(...(v < 0 ? [R.length ? [h('h3', {}, '最近使った道具'), h('div', { className: 'tgrid' }, R.map(card))] : '', ...TABS.map((n, i) => [h('h3', {}, n), h('div', { className: 'tgrid' }, T.filter(t => t[1] === i).map(card))])].flat() : [h('div', { className: 'tgrid' }, T.filter(t => t[1] === v).map(card))])); };
     const s = sheet('教科の道具', [h('div', { className: 'cats' }, seg([[-1, 'すべて'], ...TABS.map((n, i) => [i, n])], K.tab ?? -1, fill, '教科')), box], null, 'wide'); fill(K.tab ?? -1);
   }
-  return { menu, open, closeAll, T, calcEval, balance, atoms, mass, FORM, EL };
+  return { get more() { return more; }, set more(v) { more = v; }, x: { res, rows, txt, putB, bar, nf, sel, area, line, canvasFor, put, putMat, putGraph, fmt, sg, fr, fs, keep, K, shuffle }, menu, open, closeAll, T, calcEval, balance, atoms, mass, FORM, EL };
 })();
