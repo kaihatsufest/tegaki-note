@@ -2,6 +2,23 @@ maps.json
   日本の都道府県: jpn-atlas 1.0.2 (https://github.com/biskwikman/jpn-atlas) を簡略化したもの。元データは国土地理院の地球地図日本。
   世界の国: world-atlas 2.0.2 (https://github.com/topojson/world-atlas, ISC License, Copyright 2013-2019 Michael Bostock)。元データは Natural Earth(パブリックドメイン)。
 
+world.json, admin.json
+  Natural Earth(https://www.naturalearthdata.com/、パブリックドメイン)の国境(日本の立場の版)、州と省、湖、川を簡略化したもの。
+
+japan.json, muni.json
+  「国土数値情報(行政区域データ)」(国土交通省、https://nlftp.mlit.go.jp/ksj/)を、スマートニュース メディア研究所(https://github.com/smartnews-smri/japan-topography)が加工したものを、さらに簡略化したもの。
+
+theme.json
+  気候区分: Rubel et al.(2017)の 1986〜2010 年のケッペン・ガイガー気候区分。kgcpy(BSD 3-Clause)に入っているデータをまとめ直したもの。
+  プレート境界: Bird, P.(2003)の PB2002 を Hugo Ahlenius が変換したもの(https://github.com/fraxen/tectonicplates、Open Data Commons Attribution License)。
+  時差: Natural Earth(パブリックドメイン)。
+
+atlas-data.js
+  人口: 総務省「令和 2 年国勢調査」。面積: 国土地理院「全国都道府県市区町村別面積調」。
+
+lib/fonts/
+  KaTeX(https://github.com/KaTeX/KaTeX)の数式用フォント。下の MIT License。
+
 mat.js の音楽記号
   Noto Music (https://github.com/notofonts/music, SIL Open Font License 1.1) の字形の輪郭。
 
@@ -85,3 +102,57 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 上の 4 つはどれも MIT License です。
+
+---- KaTeX ----
+The MIT License (MIT)
+
+Copyright (c) 2013-2020 Khan Academy and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---- kgcpy ----
+BSD 3-Clause License
+
+Copyright (c) 2022, CWRU SDLE LAB
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

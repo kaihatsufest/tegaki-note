@@ -50,7 +50,7 @@ const Form = (() => {
   function board(o0, n, on, fn, top) {
     const el = h('div', { className: 'kbd' }), inn = h('div', { style: { width: (n * 7 + (top ? 1 : 0)) * 38 + 'px' } }); for (let o = 0; o <= n; o++) for (let i = 0; i < (o < n ? 12 : top ? 1 : 0); i++) { const s = (o0 + o) * 12 + i, wi = WHITE.indexOf(i), x = wi >= 0 ? (o * 7 + wi) * 38 : (o * 7 + WHITE.indexOf(i - 1) + 1) * 38 - 13; inn.append(h('button', { type: 'button', className: wi >= 0 ? 'wk' : 'bk', style: { left: x + 'px' }, 'aria-label': NAME[i] + (o0 + o), 'aria-pressed': String(!!on?.(s)), onclick: e => fn(s, e.currentTarget) }, wi >= 0 ? NAME[i] : '')); } el.append(inn); return el;
   }
-  function keys(label, val, n, fn) { const S = new Set(String(val || '').split(/\s+/).map(semi).filter(x => x != null)); return group(label, board(4, n, s => S.has(s), (s, b) => { S.has(s) ? S.delete(s) : S.add(s); b.setAttribute('aria-pressed', String(S.has(s))); fn([...S].sort((a, c) => a - c).map(x => SHARP[x % 12] + Math.floor(x / 12)).join(' ')); }, true), h('p', { className: 'note' }, 'もう一度押すと色が消えます。')); }
+  function keys(label, val, n, fn) { const S = new Set(String(val || '').split(/\s+/).map(semi).filter(x => x != null)); return group(label, board(4, n, s => S.has(s), (s, b) => { Sound.play(s + 12); S.has(s) ? S.delete(s) : S.add(s); b.setAttribute('aria-pressed', String(S.has(s))); fn([...S].sort((a, c) => a - c).map(x => SHARP[x % 12] + Math.floor(x / 12)).join(' ')); }, true), h('p', { className: 'note' }, 'もう一度押すと色が消えます。')); }
 
   const LEN = [['1', '全'], ['2', '2分'], ['4', '4分'], ['8', '8分'], ['16', '16分']];
   function notes(label, val, o, fn) {
@@ -60,7 +60,7 @@ const Form = (() => {
     const redo = () => { if (cur < 0 || T[cur] === '|') return; const r = /^[Rr休]/.test(T[cur]), m = TOK.exec(T[cur]); T[cur] = r ? 'R' + (tail() || ':4') : m ? m[1] + (m[2] || '') + (m[3] || 4) + tail() : T[cur]; out(); };
     const fill = () => { list.replaceChildren(...(T.length ? T.map((t, i) => { const b = btn(name(t), () => { cur = cur === i ? -1 : i; const m = /:(\d+)?(\.)?$/.exec(t); if (cur >= 0 && t !== '|') { len = m?.[1] || '4'; dot = !!m?.[2]; } fill(); }); b.setAttribute('aria-pressed', String(cur === i)); return b; }) : [h('p', { className: 'note' }, '下の鍵盤を押すと音符が入ります。')]));
       bar.replaceChildren(seg(LEN, len, v => { len = v; redo(); }, '音の長さ'), toggle('付点', dot, v => { dot = v; redo(); }), btn('休符', () => put('R' + (tail() || ':4'))), btn('小節線', () => { if (cur >= 0) { T.splice(cur + 1, 0, '|'); cur = -1; } else T.push('|'); out(); }), btn(cur >= 0 ? '選んだ音を消す' : '1 つ消す', () => { cur >= 0 ? T.splice(cur, 1) : T.pop(); cur = -1; out(); }), btn('全部消す', () => { T = []; cur = -1; out(); })); };
-    const k = board(2, 5, null, s => put((flat ? FLAT : SHARP)[s % 12] + Math.floor(s / 12) + tail())); raw.value = T.join(' '); fill(); setTimeout(() => { k.scrollLeft = (o.clef === 'bass' ? 1 : 2) * 7 * 38 - 20; });
+    const k = board(2, 5, null, s => (Sound.play(s + 12), put)((flat ? FLAT : SHARP)[s % 12] + Math.floor(s / 12) + tail())); raw.value = T.join(' '); fill(); setTimeout(() => { k.scrollLeft = (o.clef === 'bass' ? 1 : 2) * 7 * 38 - 20; });
     return group(label, list, bar, k, toggle('黒い鍵盤を ♭ で書く', flat, v => { flat = v; }), h('p', { className: 'note' }, '音符を押して選ぶと、その音だけを変えられます。'), h('details', {}, h('summary', {}, '文字で入れる'), h('p', { className: 'note' }, '例: ド4 ミ4:8 ファ#4:2. 休:4 |'), raw));
   }
   return { palette, swatch, color, rows, five, digits, keys, notes, bgOf, nice, group };

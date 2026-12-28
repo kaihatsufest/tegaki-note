@@ -86,10 +86,11 @@ const Ins = (() => {
   /* ---- 図形・素材の一覧 ---- */
   const wait = []; let busy = 0; // 見本の絵は、画面を止めないように 1 コマ 10 ミリ秒ずつ描く
   const paintSome = () => { const t = performance.now(); while (wait.length && performance.now() - t < 10) { const [c, f] = wait.shift(); if (c.isConnected) f(); } busy = wait.length ? requestAnimationFrame(paintSome) : 0; };
+  const look = new WeakMap(), eye = new IntersectionObserver(q => { for (const x of q) if (x.isIntersecting) { eye.unobserve(x.target); look.get(x.target)?.(); } }), seen = (c, f) => { look.set(c, f); eye.observe(c); }; // 見えてから描く
   const paintLater = (c, f) => { wait.push([c, f]); busy ||= requestAnimationFrame(paintSome); };
   function tile(label, el, W, H, fn) {
     const c = canvasOf(92, 74, 'mt'), g = c.getContext('2d'), k = Math.min(80 / W, 62 / H), w = W * k, hh = H * k, lw = el.s === 'mat' ? el.w * Math.max(.3, Math.min(1, k * 1.8)) : el.w, paint = () => { g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 92, 74); Ink.drawEl(g, { ...el, w: lw, q: el.unit ? Mat.place(el.unit, (92 - w) / 2, (74 - hh) / 2, w, hh) : boxQ((92 - w) / 2, (74 - hh) / 2, w, hh) }, 'white', getImg); };
-    paintLater(c, () => { paint(); Mat.ready(el)?.then(paint); }); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', {}, label));
+    seen(c, () => paintLater(c, () => { paint(); Mat.ready(el)?.then(() => paintLater(c, paint)); })); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', {}, label));
   }
   const solidEl = k => ({ t: 'h', s: 'solid', k, c: 'ink', w: 1.4, fl: 1, o: { yaw: .5, pitch: .32, n: { prism: 3, pyramid: 4, frustum: 4 }[k] } });
   function shapeTiles(done) {
@@ -125,6 +126,7 @@ const Ins = (() => {
     async function search(q) {
       const t = ++turn, w = q.split(/[\s　]+/).map(fold).filter(Boolean); head.replaceChildren(); if (!await needIll(t)) return; const hit = s => { const f = fold(s); return w.every(x => f.includes(x)); }, rank = n => { const f = fold(n); return f === w[0] ? 0 : f.startsWith(w[0]) ? 1 : f.includes(w[0]) ? 2 : 3; };
       const A = choice ? [] : Mat.list.filter(m => hit(`${m.n} ${m.sub} ${m.g}`)), F = choice ? [] : [...Object.entries(Mat.PLANE).filter(([, p]) => hit(p[0])).map(([k, p]) => planeTile(k, p, close)), ...Object.entries(Graph.SOLIDS).filter(([, [n]]) => hit(n)).map(([k, [n]]) => solidTile(k, n, close))], L = Mat.ills.list.filter(x => hit(x.n + ' ' + x.t)).map((x, i) => [rank(x.n), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), g = h('div', { className: 'mgrid' });
+      if (!choice) head.replaceChildren(btn(`公式集で「${q.trim()}」をさがす`, () => { close(); Fml.open(q.trim()); }));
       io?.disconnect(); body.scrollTop = 0; if (!A.length && !F.length && !L.length) return body.replaceChildren(h('p', { className: 'none' }, `「${q.trim()}」は見つかりませんでした。短い言葉や、別の言い方でためしてください。`));
       some(body, F.length || A.length ? [h('h3', {}, '図と素材'), h('div', { className: 'mgrid' }, ...F, ...A.slice(0, 40).map(matTile))] : '', L.length ? [h('h3', {}, `イラスト(${L.length})`), g] : ''); if (L.length) some60(g, L, illTile);
     }
@@ -161,6 +163,7 @@ const Ins = (() => {
       if (t === 'sel') return h('div', { className: 'mf' + (a.length > 4 ? ' wide' : '') }, h('span', {}, l), a.length > 11 ? select(l, a, v ?? a[0][0], to) : seg(a, v ?? a[0][0], to, l));
       if (t === 'color') return Form.color(l, v ?? a, to, a); if (t === 'rows') return Form.rows(l, v, typeof a === 'function' ? a({ ...M.o, ...e.o }) : a, b, st, to); if (t === 'five') return Form.five(l, v, a, to); if (t === 'digits') return Form.digits(l, v, a, to);
       if (t === 'notes') return Form.notes(l, v, e.o, to); if (t === 'keys') return Form.keys(l, v, e.o.n || 1, to);
+      if (t === 'tex') return Fml.field(l, v, to);
       if (t === 'area') return field(l, v, to, { area: a || 5, cls: 'wide' }); if (t === 'table') return h('div', { className: 'wide' }, tableEditor(e.o, n => { e = { ...e, o: n }; draw(); }));
       if (t === 'paint') return paintBar(); return field(l, v, to);
     };
@@ -218,5 +221,5 @@ const Ins = (() => {
   }
   const editable = e => e.s === 'graph' || e.s === 'axes' || !!Shape.kind(e) || (e.s === 'mat' && !!Mat.def(e.k));
   const edit = e => e.s === 'graph' || e.s === 'axes' ? graphSheet(e) : e.s === 'mat' ? matSheet(e, e) : shapeSheet(e);
-  return { graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl };
+  return { put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl };
 })();

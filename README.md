@@ -6,4 +6,4 @@ iPhone / iPad では、Safari でアプリのページを開き、「共有」�
 
 `lib/` の pdf.js は Apache-2.0、pdf-lib は MIT ライセンスです。
 
-地図と音楽記号の出典とライセンスは `lib/LICENSES.txt` にあります。
+地図、数式の文字、音楽記号の出典とライセンスは `lib/LICENSES.txt` にあります。

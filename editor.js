@@ -246,7 +246,7 @@ const Ed = (() => {
       one && one.t === 't' ? btn('編集', () => { const e = one, ii = sel.i; dropSel(); startText(ii, e); }) : null, one && Ins.editable(one) ? btn(one.s === 'graph' ? '式と軸の設定' : '設定', () => Ins.edit(one)) : null, one && turnable(one) ? btn(sel.turn ? '回転を終える' : '向きを変える', () => { sel.turn = !sel.turn; placeOver(); }, sel.turn ? 'on' : '') : null,
       btn('コピー', copySel), btn('切り取り', () => { copySel(); delSel(); }), btn('複製', () => paste(sel.els, 18)), sel.els.some(e => e.c && e.s !== 'graph') ? btn('色', e => colorPop(e.currentTarget, S.pal, null, c => editSel(x => x.c && x.t !== 'p' ? { ...x, c } : x))) : null,
       sel.els.some(e => e.t === 't') ? btn('書体', e => fontPop(e.currentTarget, one && one.ff, v => editSel(x => x.t === 't' ? { ...x, ff: v } : x))) : null,
-      sel.els.some(fillable) ? btn('ぬり', e => fillPop(e.currentTarget)) : null, sel.els.some(e => e.t === 's' && e.k !== 'hl') ? btn('矢印の先', () => { const on = !sel.els.some(e => e.ah); editSel(e => e.t === 's' && e.k !== 'hl' ? { ...e, ah: on ? 1 : undefined } : e); }, sel.els.some(e => e.ah) ? 'on' : '') : null, btn('配置', e => arrangePop(e.currentTarget)), btn('出す順番', e => stepPop(e.currentTarget), sel.els.some(e => e.sp) ? 'on' : ''),
+      sel.els.some(fillable) ? btn('ぬり', e => fillPop(e.currentTarget)) : null, sel.els.some(e => e.t === 's' && e.k !== 'hl') ? btn('矢印の先', () => { const on = !sel.els.some(e => e.ah); editSel(e => e.t === 's' && e.k !== 'hl' ? { ...e, ah: on ? 1 : undefined } : e); }, sel.els.some(e => e.ah) ? 'on' : '') : null, sel.els.length === 1 && ['staff', 'keys'].includes(sel.els[0].k) ? btn('音を鳴らす', () => playEl(sel.i, sel.els[0])) : null, btn('配置', e => arrangePop(e.currentTarget)), btn('出す順番', e => stepPop(e.currentTarget), sel.els.some(e => e.sp) ? 'on' : ''),
       one && one.t === 't' ? null : btn('画像で保存', saveSel), btn('素材に登録', () => Ins.register(sel.els)), btn('削除', delSel, 'red'));
     over.append(mn);
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), r = mn.getBoundingClientRect(), top = Math.min(...ys) - r.height - 46;
@@ -350,6 +350,7 @@ const Ed = (() => {
     closePop(); vel = null; const [x, y] = local(e), hd = e.target.dataset?.h;
     if (txt) { endText(); if (S.tool === 'text') return; }
     if (e.pointerType === 'pen' && !S.penSeen) { S.penSeen = true; saveSet(); if (S.finger === 'auto' && mobile) toast('ペンを検出しました。指はスクロールと拡大に使えます'); }
+    if (!hd && !sel && !replay && ['pen', 'hl', 'laser', 'hand', 'stamp'].includes(S.tool) && soundAt(e, x, y)) return;
     if (e.pointerType === 'touch') {
       if ((act && act.type === 'pen') || performance.now() - lastPen < 250) return; // 手のひらを無視
       if (Gauge.down(e, x, y)) return; ptr.set(e.pointerId, [x, y]); try { stage.setPointerCapture(e.pointerId); } catch { /* 離れた後 */ }
@@ -366,7 +367,7 @@ const Ed = (() => {
   });
   function startGest() { const q = [...ptr.values()], c = q.reduce((a, b) => [a[0] + b[0] / q.length, a[1] + b[1] / q.length], [0, 0]); gest = { c, d: q.length > 1 ? Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) : 0, h: [] }; }
   stage.addEventListener('pointermove', e => {
-    const [x, y] = local(e);
+    const [x, y] = local(e); if (playing.size && keyMove(e, x, y)) return;
     if (ptr.has(e.pointerId) && gest) {
       const o = ptr.get(e.pointerId); if (tap) tap.mv += Math.hypot(x - o[0], y - o[1]); ptr.set(e.pointerId, [x, y]);
       const q = [...ptr.values()], c = q.reduce((a, b) => [a[0] + b[0] / q.length, a[1] + b[1] / q.length], [0, 0]), dx = c[0] - gest.c[0], dy = c[1] - gest.c[1];
@@ -380,7 +381,7 @@ const Ed = (() => {
       if (S.tool === 'laser') { let q = lasers.find(l => l.on); if (!q) lasers.push(q = { on: true, p: [] }); q.at = [x, y]; drawLive(); }
     }
   });
-  const up = e => {
+  const up = e => { if (keyOff(e.pointerId)) return;
     if (e.pointerType === 'pen') lastPen = performance.now();
     if (ptr.has(e.pointerId)) {
       const g = gest; ptr.delete(e.pointerId);
@@ -400,6 +401,22 @@ const Ed = (() => {
   stage.addEventListener('wheel', e => { e.preventDefault(); vel = null; const [x, y] = local(e); if (e.ctrlKey || e.metaKey) zoomAt(cam.z * Math.exp(-e.deltaY * (Math.abs(e.deltaY) > 40 ? .002 : .01)), x, y); else { const k = e.deltaMode ? 24 : 1; cam.x += e.deltaX * k / cam.z; cam.y += e.deltaY * k / cam.z; clampCam(); moved(); } }, { passive: false });
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
 
+  /* ページの鍵盤と楽譜を鳴らす */
+  const playing = new Map(); // 押している指 → { 鍵盤, 高さ, 止める, 光らせている形 }
+  const inUnit = (e, x, y) => { const q = e.q, a = q[2] - q[0], b = q[3] - q[1], c = q[6] - q[0], d = q[7] - q[1], k = a * d - b * c || 1, u = ((x - q[0]) * d - (y - q[1]) * c) / k, v = ((y - q[1]) * a - (x - q[0]) * b) / k, [W, H] = Mat.size(e); return u < 0 || u > 1 || v < 0 || v > 1 ? null : [u * W, v * H]; };
+  const flash = (i, e, b, round) => { const [W, H] = Mat.size(e), q = e.q, at = (x, y) => toScr(i, q[0] + (q[2] - q[0]) * x / W + (q[6] - q[0]) * y / H, q[1] + (q[3] - q[1]) * x / W + (q[7] - q[1]) * y / H), P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => at(...p)), el = h('div', { className: 'keyon' + (round ? ' r' : '') }); if (round) { const [x, y] = at((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), r = Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]) / 2; Object.assign(el.style, { left: x - r + 'px', top: y - r + 'px', width: r * 2 + 'px', height: r * 2 + 'px' }); } else { el.style.inset = '0'; el.style.clipPath = `polygon(${P.map(p => p.map(v => v.toFixed(1) + 'px').join(' ')).join(',')})`; } stage.append(el); return el; };
+  function keyAt(e, x, y) { const u = inUnit(e, x, y); if (!u) return null; const o = { n: 1, ...e.o }, T = o.n * 7 + 1, i = Math.floor((u[0] - 4) / 26); if (u[1] < 4 || u[1] > 124 || i < 0 || i >= T) return null; if (u[1] < 76) for (const j of [i - 1, i]) if (j >= 0 && j < T - 1 && ![2, 6].includes(j % 7) && u[0] >= 22 + j * 26 && u[0] <= 38 + j * 26) return { m: Sound.midi(28 + j) + 1, b: [22 + j * 26, 4, 38 + j * 26, 76] }; return { m: Sound.midi(28 + i), b: [4 + i * 26, 4, 30 + i * 26, 124] }; }
+  function soundAt(ev, sx, sy) {
+    const i = pageAt(sx, sy); if (i < 0) return false; const p = P[i], [x, y] = toPage(i, sx, sy); let e = null; for (const t of p.els) if (t.s === 'mat' && (t.k === 'keys' ? t.o?.snd !== false : t.k === 'staff' && t.o?.snd) && !waits(p, t) && inUnit(t, x, y)) e = t; if (!e) return false;
+    if (e.k === 'staff') { const [u, v] = inUnit(e, x, y), W = Mat.size(e)[0]; if (Math.hypot(u - W + 16, v - 14) > 15) return false; playEl(i, e); return true; }
+    const k = keyAt(e, x, y); if (!k) return false; try { stage.setPointerCapture(ev.pointerId); } catch { /* 離れた後 */ } playing.set(ev.pointerId, { i, e, ...k, off: Sound.play(k.m, { v: e.o?.v }), el: flash(i, e, k.b) }); return true;
+  }
+  const keyOff = id => { const k = playing.get(id); if (!k) return false; k.off(); k.el.remove(); playing.delete(id); return true; };
+  function keyMove(ev, sx, sy) { const k = playing.get(ev.pointerId); if (!k) return false; const n = keyAt(k.e, ...toPage(k.i, sx, sy)); if (n && n.m !== k.m) { keyOff(ev.pointerId); playing.set(ev.pointerId, { i: k.i, e: k.e, ...n, off: Sound.play(n.m, { v: k.e.o?.v }), el: flash(k.i, k.e, n.b) }); } return true; }
+  function playEl(i, e) { // 楽譜は最初から、和音は同時に。もう一度押すと止まる
+    if (Sound.on) return Sound.stop(); if (e.k === 'keys') { const m = Mat.chord(e.o || {}); if (!m.length) return toast('鍵盤を押すと音が鳴ります。和音は設定で色を付けた鍵盤が鳴ります'); return Sound.song([{ m, d: 3 }], { v: e.o?.v }); }
+    const L = Mat.score({ clef: 'treble', ...e.o }); if (!L.length) return toast('先に音符を入れてください'); let el = null; Sound.song(L, { bpm: e.o?.bpm || 96, step: n => { el?.remove(); el = flash(i, e, [n.x - 13, 45, n.x + 13, 71], true); }, end: () => el?.remove() });
+  }
   function tapAt(sx, sy) { // テープの開閉
     const i = pageAt(sx, sy); if (i < 0) return false; const p = P[i], [x, y] = toPage(i, sx, sy), t = tapeOf(p, x, y); if (!t) return false; const g = t.t === 't' && Ink.gapAt(t, x, y);
     p.els = p.els.map(e => e !== t ? e : e.t === 'p' ? { ...e, o: !e.o } : { ...e, op: e.op?.includes(g) ? e.op.filter(k => k !== g) : [...(e.op || []), g] }); refresh(p, Ink.box(t)); touch(p); return true;
@@ -628,7 +645,7 @@ const Ed = (() => {
   }
   const addMenu = e => menu(e.currentTarget, [
     { i: 'plus', t: '次のページを追加', fn: () => insertPage(pi + 1) }, { i: 'image', t: '画像を入れる', fn: async () => { const f = await pickFile('image/*', true); if (f.length) addImages(f); } }, mobile && { i: 'camera', t: 'カメラで撮る', fn: async () => { const f = await pickFile('image/*', false, true); if (f.length) addImages(f); } },
-    { i: 'book', t: 'PDF のページを追加', fn: async () => { const [f] = await pickFile('application/pdf,.pdf'); if (f) addPdf(f); } }, { i: 'graph', t: '座標軸とグラフ', fn: () => Ins.graphSheet() }, { i: 'cube', t: '図形・立体', fn: () => Ins.picker('fig') }, { i: 'kit', t: '図・素材・スタンプ', fn: () => Ins.picker() }, { i: 'tools', t: '教科の道具(定規、計算、読み上げなど)', fn: () => Kit.menu() }, clip && { i: 'paste', t: '貼り付け', fn: () => paste() }]);
+    { i: 'book', t: 'PDF のページを追加', fn: async () => { const [f] = await pickFile('application/pdf,.pdf'); if (f) addPdf(f); } }, { i: 'graph', t: '座標軸とグラフ', fn: () => Ins.graphSheet() }, { i: 'cube', t: '図形・立体', fn: () => Ins.picker('fig') }, { i: 'kit', t: '図・素材・スタンプ', fn: () => Ins.picker() }, { i: 'fx', t: '公式集・数式を書く', fn: () => Fml.open() }, { i: 'tools', t: '教科の道具(定規、計算、読み上げなど)', fn: () => Kit.menu() }, clip && { i: 'paste', t: '貼り付け', fn: () => paste() }]);
   const moreMenu = e => menu(e.currentTarget, [
     { i: 'pages', t: 'ページ一覧', fn: overview }, { i: P[pi].mark ? 'markf' : 'mark', t: P[pi].mark ? 'ブックマークを外す' : 'ブックマークする', fn: () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); } }, P[pi].bg.t !== 'pdf' && { i: 'book', t: '用紙を変える', fn: paperSheet }, { i: 'play', t: '書いた順に再生', fn: startReplay }, { i: 'tape', t: '全ページの答えをかくす', fn: () => tapes(false, true) }, P[pi].els.length > 0 && { i: 'lock', t: P[pi].els.every(e => e.lk) ? 'このページの固定を外す' : 'このページの中身を固定する', fn: () => { const p = P[pi], on = !p.els.every(e => e.lk); dropSel(); setEls(p, p.els.map(e => ({ ...e, lk: on ? 1 : undefined })), null); toast(on ? '固定しました。消しゴムや選択で動きません' : '固定を外しました', '元に戻す', doUndo); } }, '-',
     { i: 'share', t: 'PDF で書き出す', fn: () => doExport() }, { i: 'image', t: 'このページを画像で保存', fn: async () => saveFile(`${note.title}-${pi + 1}.png`, await toBlob(await renderPage(P[pi], 2.5), 'image/png')) }, { i: 'folder', t: 'このノートをバックアップ', fn: async () => { await flush(); saveFile(note.title + '.json', await makeBackup([note])); } }, '-',
@@ -703,7 +720,7 @@ const Ed = (() => {
     $('#lib').hidden = true; root.hidden = false; pi = Math.min(at ?? n.last ?? 0, P.length - 1); layout(); tools(); opts(); topbar(); stage.dataset.tool = S.tool; SW = 1; resize(); cam.z = fitZ(); goPage(pi);
   }
   async function close() {
-    Gauge.clear(); Kit.closeAll(); if (txt) endText(); cancelAct(); dropSel(); if (replay) stopReplay(); if (present) { present = false; root.classList.remove('present'); dock?.remove(); spot?.remove(); curt?.remove(); clock?.stop(); dock = spot = curt = null; }
+    Gauge.clear(); Sound.stop(); Kit.closeAll(); if (txt) endText(); cancelAct(); dropSel(); if (replay) stopReplay(); if (present) { present = false; root.classList.remove('present'); dock?.remove(); spot?.remove(); curt?.remove(); clock?.stop(); dock = spot = curt = null; }
     closePop(); await flush(); note.last = pi; Store.saveNote(note, true); open = false; root.hidden = true; $('#lib').hidden = false; for (const c of caches.values()) c.cv.width = 0; caches.clear(); bgs.clear(); undo = []; redo = []; Lib.draw();
   }
   Mat.onLoad = () => { if (open) for (const p of P) if (p.els.some(Mat.late)) refresh(p); };
