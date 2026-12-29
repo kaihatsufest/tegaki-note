@@ -199,7 +199,7 @@ const Mat = (() => {
   /* ==== 社会 ==== */
   G = '社会'; SUB = '地図';
   const PREF = '北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 埼玉 千葉 東京 神奈川 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 愛知 三重 滋賀 京都 大阪 兵庫 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄'.split(' '), REG = [['北海道', 1, 1], ['東北', 2, 7], ['関東', 8, 14], ['中部', 15, 23], ['近畿', 24, 30], ['中国', 31, 35], ['四国', 36, 39], ['九州・沖縄', 40, 47]], RC = ['#9fd8f5', '#bfe8a5', '#ffd77a', '#ffc2dd', '#c9b8f2', '#ffb38a', '#a8e6d9', '#f3a6a0'];
-  let maps = null, mapP = null, onLoad = () => {}; const loadMaps = () => mapP = mapP || fetch('lib/maps.json').then(r => r.json()).then(j => {
+  let maps = null, mapP = null, onLoad = () => {}; const loadMaps = () => mapP = mapP || Store.file('lib/maps.json').then(j => {
     const dec = (b, list) => list.map(([id, rs]) => { let s = '', big = 0, c = [0, 0], B = [1e9, 1e9, -1e9, -1e9]; const P = [], ds = []; for (const r of rs) { let x = 0, y = 0, a = 0, cx = 0, cy = 0, X = 0, Y = 0; const q = []; for (let i = 0; i < r.length; i += 2) { X = x; Y = y; x += r[i]; y += r[i + 1]; const u = x - b[0], v = y - b[1]; q.push(u, v); s += (i ? 'L' : 'M') + u + ' ' + v; if (i) { const k = X * y - x * Y; a += k; cx += (X + x) * k; cy += (Y + y) * k; } } s += 'Z'; P.push(q); ds.push([s.slice(s.lastIndexOf('M')), q]); if (Math.abs(a) > big) { big = Math.abs(a); c = [cx / 3 / a - b[0], cy / 3 / a - b[1]]; B = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < q.length; i += 2) { B[0] = Math.min(B[0], q[i]); B[2] = Math.max(B[2], q[i]); B[1] = Math.min(B[1], q[i + 1]); B[3] = Math.max(B[3], q[i + 1]); } } } return { id, d: s, P, c, B, ds }; });
     maps = { japan: dec(j.japan.b, j.japan.p), world: dec(j.world.b, j.world.p), jb: j.japan.b }; onLoad();
   });
@@ -291,7 +291,7 @@ const Mat = (() => {
 
   /* 絵のデータ(lib/illust.json)から描くイラスト。色ごとに塗り替えられる。色番号 -1 は線の色で塗る形、-2 は線 */
   let ills = null, illP = null; const cache = new Map();
-  const loadIll = () => illP = illP || fetch('lib/illust.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => { ills = { g: j.g, c: j.c, list: j.i.map(([id, n, t, g, z, p]) => ({ id, n, t, g: j.g[g], z, p })) }; ills.by = new Map(ills.list.map(x => [x.id, x])); onLoad(); return ills; }).catch(e => { illP = null; throw e; });
+  const loadIll = () => illP = illP || Store.file('lib/illust.json').then(j => { ills = { g: j.g, c: j.c, list: j.i.map(([id, n, t, g, z, p]) => ({ id, n, t, g: j.g[g], z, p })) }; ills.by = new Map(ills.list.map(x => [x.id, x])); onLoad(); return ills; }).catch(e => { illP = null; throw e; });
   const lum = h => (parseInt(h.slice(1, 3), 16) * .3 + parseInt(h.slice(3, 5), 16) * .59 + parseInt(h.slice(5, 7), 16) * .11) / 255;
   add('ill', 'イラスト', o => [100, 100 + (o.cap ? lines(o.cap).length * (o.cf || 16) * 1.3 + 4 : 0)], 0, (p, o) => {
     if (!ills) { loadIll().catch(() => {}); return p.T('…', 50, 50, 20); } const d = ills.by.get(o.i); if (!d) return p.T('?', 50, 50, 40);
@@ -364,7 +364,9 @@ const Mat = (() => {
   /* ---- 使う側 ---- */
   const size = e => DEF[e.k].size(e.o || {});
   function make(k, o = {}) { const d = DEF[k], n = { ...d.o, ...o }; if (n.now) { const t = new Date(); delete n.now; n.s = `${t.getMonth() + 1}月${t.getDate()}日`; } const e = { t: 'h', s: 'mat', k, c: 'ink', w: d.g === 'スタンプ' ? 1.5 : 1.6, o: n }; return e; }
+  const lacks = e => { const d = DEF[e.k]; return !d ? !full : d.need ? !d.need({ ...d.o, ...e.o }).every(Atlas.has) : d.map ? !maps : d.lazy ? !ills : false; }; // 描くのに要るデータがまだない
   function draw(c, e, paper) {
+    if (!e.see && Pic.on && lacks(e) && Pic.draw(c, e, paper)) return;
     const d = DEF[e.k]; if (!d) { extra().catch(() => {}); return; } const al = e.st?.a ?? 1; if (al < 1) return faded(c, e, paper, al);
     const o = { ...d.o, ...e.o }; if (e.k === 'japan' && maps) o.v = view(o); const [W, H] = d.size(o), p = painter(c, e, paper, W, H); p.c = c; p.clip = () => { const q = e.q; c.beginPath(); c.moveTo(q[0], q[1]); for (const i of [2, 4, 6]) c.lineTo(q[i], q[i + 1]); c.closePath(); c.clip(); }; d.draw(p, o, W, H);
   }
@@ -382,5 +384,5 @@ const Mat = (() => {
   const wait = e => !DEF[e.k] ? extra().then(() => wait(e), () => {}) : DEF[e.k]?.wait ? DEF[e.k].wait(e.o)?.then(() => onLoad(), () => {}) : DEF[e.k]?.need ? Atlas.need(DEF[e.k].need({ ...DEF[e.k].o, ...e.o }))?.then(() => onLoad(), () => {}) : DEF[e.k]?.map && !maps ? loadMaps().catch(() => { mapP = null; }) : DEF[e.k]?.lazy && !ills ? loadIll().catch(() => {}) : undefined;
   const ready = e => { if (e.s !== 'mat') return; const w = wait(e), f = e.st?.ff && Ink.fontReady({ t: 't', ff: e.st.ff, fs: 20, s: JSON.stringify(e.o) }); return w || f ? Promise.all([w, f]) : undefined; };
   const late = e => e.s === 'mat' && (!base || !base.has(e.k) || DEF[e.k]?.wait || DEF[e.k]?.need || DEF[e.k]?.map || DEF[e.k]?.lazy);
-  return { kit: { add, sect: (g, s) => { G = g; SUB = s; }, lines, pairsT, num, reg, rr, sz, SERIF, KYO, rad, f1 }, PLANE, unit, place, GROUPS, list, def: k => DEF[k], size: sizeOf, make, draw, ready, late, parts, loadIll, extra, get full() { return full; }, get ills() { return ills; }, notes, score, chord, set onLoad(f) { onLoad = f; } };
+  return { kit: { add, sect: (g, s) => { G = g; SUB = s; }, lines, pairsT, num, reg, rr, sz, SERIF, KYO, rad, f1 }, PLANE, unit, place, GROUPS, list, def: k => DEF[k], size: sizeOf, make, draw, lacks, ready, late, parts, loadIll, extra, get full() { return full; }, get ills() { return ills; }, notes, score, chord, set onLoad(f) { onLoad = f; } };
 })();

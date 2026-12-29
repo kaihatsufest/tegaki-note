@@ -146,7 +146,7 @@ const Ed = (() => {
     if (!moving && !sharp) buildSharp(vis);
     if (sharp && !moving) cx.drawImage(sharp.cv, 0, 0);
     if (!moving) for (const k of [...caches.keys()]) { const i = P.findIndex(p => p.id === k); if (i < 0 || i < vis[0] - 1 || i > vis[vis.length - 1] + 1) { caches.get(k).cv.width = 0; caches.delete(k); const b = bgs.get(k); if (b && !b.busy) bgs.delete(k); } }
-    if (vis.length) { const mid = vis.reduce((a, i) => { const y0 = Math.max(0, (Y[i] - cam.y) * cam.z), y1 = Math.min(SH, (Y[i] + P[i].h - cam.y) * cam.z); return y1 - y0 > a[1] ? [i, y1 - y0] : a; }, [vis[0], 0])[0]; if (mid !== curPg) { curPg = mid; if (!present) pi = mid; status(); } }
+    if (vis.length) { const mid = vis.reduce((a, i) => { const y0 = Math.max(0, (Y[i] - cam.y) * cam.z), y1 = Math.min(SH, (Y[i] + P[i].h - cam.y) * cam.z); return y1 - y0 > a[1] ? [i, y1 - y0] : a; }, [vis[0], 0])[0]; if (mid !== curPg) { curPg = mid; if (!present) pi = mid; status(); keepPic(); } }
     if (pend || vel) ask();
   }
   const setPageT = (g, i, m) => { const [ox, oy] = org(i), s = cam.z * dpr; g.setTransform(s, 0, 0, s, ox, oy); if (m) g.transform(...m); };
@@ -188,12 +188,13 @@ const Ed = (() => {
     if (region) refresh(p, region); touch(p); bars();
   }
   function add(p, e) { const before = p.els; p.els = [...before, e]; undo.push({ p, a: before, b: p.els }); if (undo.length > 200) undo.shift(); redo = []; append(p, e); touch(p); bars(); }
-  function touch(p) { clearTimeout(saves.get(p)); saves.set(p, setTimeout(() => { saves.delete(p); Store.savePage(p); }, 450)); }
+  function touch(p) { clearTimeout(saves.get(p)); saves.set(p, setTimeout(() => { saves.delete(p); Store.savePage(p); }, 450)); if (p === P[pi]) keepPic(); }
   function flush() { const w = []; for (const [p, t] of saves) { clearTimeout(t); w.push(Store.savePage(p)); } saves.clear(); return Promise.all(w); }
   function step(from, to) {
     if (txt) endText(); if (replay) stopReplay();
     const o = from.pop(); if (!o) return; dropSel();
-    if (o.list) { to.push({ list: P.slice() }); P = o.list; note.pages = P.map(p => ({ id: p.id, u: p.u, x: note.pages.find(x => x.id === p.id)?.x || '' })); note.gone = (note.gone || []).filter(id => !P.some(p => p.id === id)); Store.saveNote(note); layout(); pi = Math.min(pi, P.length - 1); clampCam(); moved(); }
+    if (o.sz) { to.push(o); applySize(o.sz, to === redo ? 'a' : 'b'); }
+    else if (o.list) { to.push({ list: P.slice() }); P = o.list; note.pages = P.map(p => ({ id: p.id, u: p.u, x: note.pages.find(x => x.id === p.id)?.x || '' })); note.gone = (note.gone || []).filter(id => !P.some(p => p.id === id)); Store.saveNote(note); layout(); pi = Math.min(pi, P.length - 1); clampCam(); moved(); }
     else {
       to.push(o); const next = to === redo ? o.a : o.b, had = new Set(o.p.els), will = new Set(next), diff = [...o.p.els.filter(e => !will.has(e)), ...next.filter(e => !had.has(e))];
       o.p.els = next; const i = P.indexOf(o.p); if (i >= 0) { refresh(o.p, Ink.boxAll(diff) || undefined); if (!visible().includes(i)) goPage(i, true); } touch(o.p);
@@ -202,6 +203,13 @@ const Ed = (() => {
   }
   const doUndo = () => step(undo, redo), doRedo = () => step(redo, undo);
   function setPages(list) { undo.push({ list: P.slice() }); redo = []; const gone = P.filter(p => !list.includes(p)).map(p => p.id); P = list; note.gone = [...new Set([...(note.gone || []), ...gone])].filter(id => !list.some(p => p.id === id)); note.pages = P.map(p => ({ id: p.id, u: p.u || 0, x: note.pages.find(x => x.id === p.id)?.x || '' })); Store.saveNote(note); layout(); pi = Math.min(pi, P.length - 1); clampCam(); moved(); bars(); status(); }
+
+  /* 紙の大きさ。L は [ページ, 幅, 高さ, 中身] */
+  function applySize(L, k) {
+    const p0 = P[pi], y0 = Y[pi]; for (const x of L) { Object.assign(x.p, x[k]); const c = caches.get(x.p.id); if (c) c.stale = true; touch(x.p); } sharp = null; layout(); cam.y += Y[P.indexOf(p0)] - y0; if (present) { goPage(pi); } else if (Handy.sizing) fitPage(); clampCam(); moved(); bars(); status();
+  }
+  function sizePages(list, tag) { const L = list.map(([p, w, hh, els]) => ({ p, a: { w: p.w, h: p.h, els: p.els }, b: { w, h: hh, els } })), l = undo[undo.length - 1]; if (tag && l?.tag === tag && l.sz?.length === L.length && L.every((x, i) => x.p === l.sz[i].p)) l.sz.forEach((x, i) => { x.b = L[i].b; }); else undo.push({ sz: L, tag }); redo = []; applySize(L, 'b'); }
+  function fitPage() { const p = P[pi]; cam.z = Math.min(fitZ(), (SW - 90) / p.w, (SH - 90) / p.h); cam.x = -SW / cam.z / 2; cam.y = Y[pi] + p.h / 2 - SH / cam.z / 2; clampCam(); moved(); }
 
   /* ---- 選択 ---- */
   function select(i, ids) {
@@ -228,10 +236,10 @@ const Ed = (() => {
     if (!els || !els.length) return; const i = pi, p = P[i], b = Ink.boxAll(els), [vx, vy] = toPage(i, SW / 2, SH / 2);
     let dx = off, dy = off; if (els === clip || !off) { dx = Math.max(-b[0] + 8, Math.min(p.w - b[2] - 8, vx - (b[0] + b[2]) / 2)); dy = Math.max(-b[1] + 8, Math.min(p.h - b[3] - 8, vy - (b[1] + b[3]) / 2)); }
     const t = Date.now(), n = els.map((e, k) => ({ ...Ink.xform(e, [1, 0, 0, 1, dx, dy]), id: Ink.uid(), ts: t + k }));
-    setEls(p, [...p.els, ...n], Ink.boxAll(n)); setTool('lasso'); select(i, new Set(n.map(e => e.id)));
+    setEls(p, [...p.els, ...n], Ink.boxAll(n)); if (present) return; setTool('lasso'); select(i, new Set(n.map(e => e.id)));
   }
   function placeOver() {
-    over.replaceChildren(); if (!open) return;
+    over.replaceChildren(); if (!open) return; Handy.place(); if (Handy.sizing) return;
     if (!present && P.length) { const [x, y] = toScr(P.length - 1, P[P.length - 1].w / 2, P[P.length - 1].h); if (y < SH) over.append(h('button', { type: 'button', className: 'addpg', style: { left: x + 'px', top: y + 22 + 'px' }, onclick: () => insertPage(P.length) }, icon('plus'), 'ページを追加')); }
     if (txt) placeText();
     if (hint && !sel && P[hint.i]) { const b = Ink.box(hint.el), [x, y] = toScr(hint.i, (b[0] + b[2]) / 2, b[3]), k = hint; over.append(h('button', { type: 'button', className: 'len ask', style: { left: Math.max(80, Math.min(SW - 80, x)) + 'px', top: Math.min(SH - 26, y + 30) + 'px' }, onclick: () => { hint = null; setTool('lasso'); select(k.i, new Set([k.el.id])); } }, '長さを変える')); }
@@ -241,17 +249,18 @@ const Ed = (() => {
     const w = (b[2] - b[0]) * cam.z, hh = (b[3] - b[1]) * cam.z, k = m ? Math.hypot(m[0], m[1]) : 1, k2 = m ? Math.hypot(m[2], m[3]) : 1, a = m ? Math.atan2(m[1], m[0]) : 0;
     const bx = h('div', { className: 'selbox' + (sel.turn ? ' turn' : ''), style: { left: pts[0][0] + 'px', top: pts[0][1] + 'px', width: w * k + 'px', height: hh * k2 + 'px', transform: `rotate(${a}rad)` } }, h('i', { className: 'hd scale', 'data-h': 'scale' }), h('i', { className: 'hd rot', 'data-h': 'rot' }), ...(sel.els.every(stretchy) ? [h('i', { className: 'hd sx', 'data-h': 'sx' }), h('i', { className: 'hd sy', 'data-h': 'sy' })] : []));
     const one = sel.els.length === 1 && sel.els[0], edit = one && !sel.turn && Shape.kind(one), shaping = act && /^[vd]\d+$/.test(act.mode); if (edit) bx.classList.add('edit'); if (sel.els.some(e => e.lk)) { bx.classList.add('lock'); bx.replaceChildren(); } if (!shaping) over.append(bx); if (sel.gl) for (const [v, at] of sel.gl) { const [x, y] = toScr(i, v ? at : 0, v ? 0 : at); over.append(h('i', { className: 'snapl', style: v ? { left: x + 'px', top: 0, bottom: 0, width: '1.5px' } : { top: y + 'px', left: 0, right: 0, height: '1.5px' } })); }
-    if (edit && !one.lk) lengths(i, m && !shaping ? Ink.xform(one, m) : one, shaping); if (m) return;
+    if (sel.paint != null) bx.replaceChildren(); else if (edit && !one.lk) lengths(i, m && !shaping ? Ink.xform(one, m) : one, shaping); else if (one && !one.lk && !sel.turn) over.append(...Handy.sizes(i, m ? Ink.xform(one, m) : one, !!m)); if (m) return;
     const mn = sel.els.some(e => e.lk) ? h('div', { className: 'selmenu', role: 'toolbar', 'aria-label': '選択したものの操作' }, btn('固定を外す', () => { editSel(e => ({ ...e, lk: undefined })); })) : h('div', { className: 'selmenu', role: 'toolbar', 'aria-label': '選択したものの操作' },
       one && one.t === 't' ? btn('編集', () => { const e = one, ii = sel.i; dropSel(); startText(ii, e); }) : null, one && Ins.editable(one) ? btn(one.s === 'graph' ? '式と軸の設定' : '設定', () => Ins.edit(one)) : null, one && turnable(one) ? btn(sel.turn ? '回転を終える' : '向きを変える', () => { sel.turn = !sel.turn; placeOver(); }, sel.turn ? 'on' : '') : null,
-      btn('コピー', copySel), btn('切り取り', () => { copySel(); delSel(); }), btn('複製', () => paste(sel.els, 18)), sel.els.some(e => e.c && e.s !== 'graph') ? btn('色', e => colorPop(e.currentTarget, S.pal, null, c => editSel(x => x.c && x.t !== 'p' ? { ...x, c } : x))) : null,
+      btn('コピー', copySel), btn('切り取り', () => { copySel(); delSel(); }), btn('複製', () => paste(sel.els, 18)), sel.els.some(e => e.c && e.s !== 'graph') && one?.s !== 'mat' ? btn('色', e => colorPop(e.currentTarget, S.pal, null, c => editSel(x => x.c && x.t !== 'p' ? { ...x, c } : x))) : null,
       sel.els.some(e => e.t === 't') ? btn('書体', e => fontPop(e.currentTarget, one && one.ff, v => editSel(x => x.t === 't' ? { ...x, ff: v } : x))) : null,
       sel.els.some(fillable) ? btn('ぬり', e => fillPop(e.currentTarget)) : null, sel.els.some(e => e.t === 's' && e.k !== 'hl') ? btn('矢印の先', () => { const on = !sel.els.some(e => e.ah); editSel(e => e.t === 's' && e.k !== 'hl' ? { ...e, ah: on ? 1 : undefined } : e); }, sel.els.some(e => e.ah) ? 'on' : '') : null, sel.els.length === 1 && ['staff', 'keys'].includes(sel.els[0].k) ? btn('音を鳴らす', () => playEl(sel.i, sel.els[0])) : null, btn('配置', e => arrangePop(e.currentTarget)), btn('出す順番', e => stepPop(e.currentTarget), sel.els.some(e => e.sp) ? 'on' : ''),
       one && one.t === 't' ? null : btn('画像で保存', saveSel), btn('素材に登録', () => Ins.register(sel.els)), btn('削除', delSel, 'red'));
-    over.append(mn);
+    over.append(mn); const qb = sel.turn ? null : Handy.bar(sel); if (qb) { over.append(qb); qb.keep(); if (sel.paint != null) mn.hidden = true; }
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), r = mn.getBoundingClientRect(), top = Math.min(...ys) - r.height - 46;
     mn.style.left = Math.max(6, Math.min(SW - r.width - 6, (Math.min(...xs) + Math.max(...xs)) / 2 - r.width / 2)) + 'px';
-    mn.style.top = Math.max(6, top > 6 ? top : Math.min(SH - r.height - 8, Math.max(...ys) + 22)) + 'px';
+    mn.style.top = Math.max(6, top > 6 ? top : Math.min(SH - r.height - 8, Math.max(...ys) + (qb ? 42 : 22))) + 'px';
+    if (qb) { const q = qb.getBoundingClientRect(), under = parseFloat(mn.style.top) > Math.min(...ys) && !mn.hidden, y = under ? parseFloat(mn.style.top) + r.height + 6 : Math.max(...ys) + (edit ? 60 : 42), y2 = Math.max(6, Math.min(SH - q.height - 8, y)); qb.style.left = Math.max(6, Math.min(SW - q.width - 6, (Math.min(...xs) + Math.max(...xs)) / 2 - q.width / 2)) + 'px'; qb.style.top = y2 + 'px'; if (under && y2 < y) mn.style.top = y2 - r.height - 6 + 'px'; }
   }
   /* そろえる・重なり・固定・出す順番・ぬり */
   const fillable = e => e.t === 'h' && ['rect', 'ellipse', 'tri', 'poly'].includes(e.s);
@@ -348,7 +357,7 @@ const Ed = (() => {
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('button,textarea')) return;
     closePop(); vel = null; const [x, y] = local(e), hd = e.target.dataset?.h;
-    if (txt) { endText(); if (S.tool === 'text') return; }
+    if (txt) { endText(); if (S.tool === 'text') return; } if (Handy.sizing) { ptr.set(e.pointerId, [x, y]); try { stage.setPointerCapture(e.pointerId); } catch { /* 離れた後 */ } startGest(); return; }
     if (e.pointerType === 'pen' && !S.penSeen) { S.penSeen = true; saveSet(); if (S.finger === 'auto' && mobile) toast('ペンを検出しました。指はスクロールと拡大に使えます'); }
     if (!hd && !sel && !replay && ['pen', 'hl', 'laser', 'hand', 'stamp'].includes(S.tool) && soundAt(e, x, y)) return;
     if (e.pointerType === 'touch') {
@@ -429,7 +438,7 @@ const Ed = (() => {
     if (hint) { hint = null; placeOver(); }
     const T = S.tool; let i = sel && hd ? sel.i : pageAt(x, y);
     if (sel) {
-      const [px, py] = toPage(sel.i, x, y), b = sel.b;
+      const [px, py] = toPage(sel.i, x, y), b = sel.b; if (sel.paint != null && !hd && Handy.paintAt(sel, px, py)) return;
       if (sel.els.some(e => e.lk)) { dropSel(); if (T !== 'lasso') return; } else if (hd || (px > b[0] - 6 && px < b[2] + 6 && py > b[1] - 6 && py < b[3] + 6)) { const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; act = { id: e.pointerId, mode: hd || (sel.turn ? 'turn' : 'move'), el0: sel.els[0], i: sel.i, s: [px, py], c, x, y }; return; }
       if (sel) { dropSel(); if (T !== 'lasso') return; }
     }
@@ -587,9 +596,9 @@ const Ed = (() => {
 
   /* ---- ツールバー ---- */
   const TOOLS = [['pen', 'ペン'], ['hl', '蛍光ペン'], ['eraser', '消しゴム'], ['lasso', '選択'], ['shape', '図形'], ['stamp', 'スタンプ'], ['text', 'テキスト'], ['tape', '目隠しテープ'], ['laser', 'レーザーポインター'], ['hand', '移動']];
-  function setTool(t) { if (txt) endText(); if (t !== 'lasso') dropSel(); S.tool = t; cursor = null; lasers = []; saveSet(); tools(); opts(); drawLive(); stage.dataset.tool = t; }
+  function setTool(t) { Handy.sizeMode(false); if (txt) endText(); if (t !== 'lasso') dropSel(); S.tool = t; cursor = null; lasers = []; saveSet(); tools(); opts(); drawLive(); stage.dataset.tool = t; }
   function tools() {
-    $('#tools').replaceChildren(...TOOLS.map(([k, l]) => h('button', { type: 'button', className: 'ib tool', 'aria-label': l, title: l, 'aria-pressed': String(S.tool === k), onclick: e => S.tool === k ? toolPop(e.currentTarget) : setTool(k) }, icon(k), ['pen', 'hl', 'shape', 'text', 'tape'].includes(k) ? h('i', { className: 'dot', style: { background: Ink.resolve(S[k].c, 'white') } }) : null)));
+    $('#tools').replaceChildren(...TOOLS.map(([k, l]) => h('button', { type: 'button', className: 'ib tool', 'aria-label': l, title: l, 'aria-pressed': String(S.tool === k), onclick: e => S.tool === k ? toolPop(e.currentTarget) : setTool(k) }, icon(k), ['pen', 'hl', 'shape', 'text', 'tape'].includes(k) ? h('i', { className: 'dot', style: { background: Ink.resolve(S[k].c, 'white') } }) : null))); Handy.mark();
   }
   const inkCss = c => c === 'ink' ? 'linear-gradient(135deg,#17181c 50%,#fff 50%)' : c;
   function swatches(pal, cur, fn, custom) {
@@ -603,6 +612,7 @@ const Ed = (() => {
   const widths = (list, cur, fn) => list.map(w => h('button', { type: 'button', className: 'wd', 'aria-label': '太さ ' + w, 'aria-pressed': String(Math.abs(w - cur) < .01), onclick: () => fn(w) }, h('i', { style: { height: Math.max(1.5, Math.min(18, w * (S.tool === 'hl' || S.tool === 'tape' || S.tool === 'eraser' ? .5 : 1))) + 'px' } })));
   function opts() {
     const T = S.tool, up = f => v => { f(v); saveSet(); opts(); tools(); }, o = $('#opts'), sep = () => h('span', { className: 'sep' }), box = [];
+    if (Handy.sizing) return o.replaceChildren(h('div', { className: 'in' }, Handy.sizeBar().filter(Boolean)));
     const more = t => h('button', { type: 'button', className: 'ib small', 'aria-label': t, title: t, onclick: e => toolPop(e.currentTarget) }, icon('gear'));
     if (T === 'pen') { const k = S.pen.k; box.push(seg([['pen', '万年筆'], ['ball', 'ボールペン'], ['brush', '筆ペン']], k, up(v => { S.pen.k = v; }), 'ペンの種類'), sep(), ...swatches(S.pal, S.pen.c, up(v => { S.pen.c = v; }), true), sep(), ...widths({ pen: [2, 3, 5], ball: [1.2, 2, 3.5], brush: [6, 9, 15] }[k], S.pen.w[k], up(v => { S.pen.w[k] = v; })), more('ペンの設定')); }
     if (T === 'hl') box.push(...swatches(S.hpal, S.hl.c, up(v => { S.hl.c = v; }), true), sep(), ...widths([12, 18, 28], S.hl.w, up(v => { S.hl.w = v; })), more('蛍光ペンの設定'));
@@ -643,11 +653,11 @@ const Ed = (() => {
     $('#barR').replaceChildren(ib('mark', 'ブックマーク', () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); }, { id: 'markB', cls: 'wideonly' }), ib('pages', 'ページ一覧', () => overview(), { cls: 'wideonly' }), ib('plus', '追加', addMenu), ib('tools', '教科の道具', () => Kit.menu()), ib('present', '授業モード', () => setPresent(true), { text: '授業モード', cls: 'cta' }), ib('more', 'メニュー', moreMenu));
     $('#edTitle').onclick = async () => { const t = await promptBox('ノート名', note.title); if (t) { note.title = t; Store.saveNote(note); status(); } }; bars(); status();
   }
-  const addMenu = e => menu(e.currentTarget, [
+  const addMenu = e => menu(e.currentTarget, [ SW < 700 && { i: 'star', t: 'よく使うもの', fn: () => Handy.shelfPop($('#barR')) },
     { i: 'plus', t: '次のページを追加', fn: () => insertPage(pi + 1) }, { i: 'image', t: '画像を入れる', fn: async () => { const f = await pickFile('image/*', true); if (f.length) addImages(f); } }, mobile && { i: 'camera', t: 'カメラで撮る', fn: async () => { const f = await pickFile('image/*', false, true); if (f.length) addImages(f); } },
     { i: 'book', t: 'PDF のページを追加', fn: async () => { const [f] = await pickFile('application/pdf,.pdf'); if (f) addPdf(f); } }, { i: 'graph', t: '座標軸とグラフ', fn: () => Ins.graphSheet() }, { i: 'cube', t: '図形・立体', fn: () => Ins.picker('fig') }, { i: 'kit', t: '図・素材・スタンプ', fn: () => Ins.picker() }, { i: 'fx', t: '公式集・数式を書く', fn: () => Fml.open() }, { i: 'tools', t: '教科の道具(定規、計算、読み上げなど)', fn: () => Kit.menu() }, clip && { i: 'paste', t: '貼り付け', fn: () => paste() }]);
   const moreMenu = e => menu(e.currentTarget, [
-    { i: 'pages', t: 'ページ一覧', fn: overview }, { i: P[pi].mark ? 'markf' : 'mark', t: P[pi].mark ? 'ブックマークを外す' : 'ブックマークする', fn: () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); } }, P[pi].bg.t !== 'pdf' && { i: 'book', t: '用紙を変える', fn: paperSheet }, { i: 'play', t: '書いた順に再生', fn: startReplay }, { i: 'tape', t: '全ページの答えをかくす', fn: () => tapes(false, true) }, P[pi].els.length > 0 && { i: 'lock', t: P[pi].els.every(e => e.lk) ? 'このページの固定を外す' : 'このページの中身を固定する', fn: () => { const p = P[pi], on = !p.els.every(e => e.lk); dropSel(); setEls(p, p.els.map(e => ({ ...e, lk: on ? 1 : undefined })), null); toast(on ? '固定しました。消しゴムや選択で動きません' : '固定を外しました', '元に戻す', doUndo); } }, '-',
+    { i: 'pages', t: 'ページ一覧', fn: overview }, { i: P[pi].mark ? 'markf' : 'mark', t: P[pi].mark ? 'ブックマークを外す' : 'ブックマークする', fn: () => { P[pi].mark = !P[pi].mark; touch(P[pi]); status(); } }, P[pi].bg.t !== 'pdf' && { i: 'book', t: '用紙を変える', fn: paperSheet }, P[pi].bg.t !== 'pdf' && { i: 'full', t: '紙の大きさ・比率を変える', fn: () => Handy.sizeMode() }, { i: 'play', t: '書いた順に再生', fn: startReplay }, { i: 'tape', t: '全ページの答えをかくす', fn: () => tapes(false, true) }, P[pi].els.length > 0 && { i: 'lock', t: P[pi].els.every(e => e.lk) ? 'このページの固定を外す' : 'このページの中身を固定する', fn: () => { const p = P[pi], on = !p.els.every(e => e.lk); dropSel(); setEls(p, p.els.map(e => ({ ...e, lk: on ? 1 : undefined })), null); toast(on ? '固定しました。消しゴムや選択で動きません' : '固定を外しました', '元に戻す', doUndo); } }, '-',
     { i: 'share', t: 'PDF で書き出す', fn: () => doExport() }, { i: 'image', t: 'このページを画像で保存', fn: async () => saveFile(`${note.title}-${pi + 1}.png`, await toBlob(await renderPage(P[pi], 2.5), 'image/png')) }, { i: 'folder', t: 'このノートをバックアップ', fn: async () => { await flush(); saveFile(note.title + '.json', await makeBackup([note])); } }, '-',
     { i: 'hand', t: '指の使い方', fn: fingerSheet }, { i: 'trash', t: 'このページを削除', danger: true, fn: () => delPage(pi) }]);
   function fingerSheet() { sheet('指の使い方', [seg([['auto', '自動'], ['draw', '指でも書く'], ['pan', '指は移動だけ']], S.finger, v => { S.finger = v; saveSet(); }, '指の使い方'), h('p', {}, '自動では、Apple Pencil などのペンを使うと、指はスクロールと拡大専用に切り替わります。'), h('ul', { className: 'tips' }, ['2 本指でタップ: 元に戻す', '3 本指でタップ: やり直す', '2 本指でドラッグやピンチ: 移動と拡大', '指でダブルタップ(移動中): 2 倍に拡大、もう一度で全体表示'].map(t => h('li', {}, t)))], null, 'small'); }
@@ -670,6 +680,7 @@ const Ed = (() => {
   /* ---- 授業モード ---- */
   let dock = null, spot = null, curt = null, clock = null;
   function setPresent(v) {
+    Handy.sizeMode(false);
     if (txt) endText(); dropSel(); if (replay) stopReplay(); present = v; shown.clear(); for (const p of P) if (p.els.some(e => e.sp)) refresh(p); root.classList.toggle('present', v); [dock, spot, curt].forEach(x => x?.remove()); dock = spot = curt = null; if (!v) { clock?.stop(); try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* 任意 */ } }
     if (v) { buildDock(); if (S.tool === 'lasso' || S.tool === 'text') setTool('pen'); }
     SW = 1; requestAnimationFrame(() => { resize(); if (!v) { cam.z = fitZ(); goPage(pi); } topbar(); });
@@ -679,7 +690,7 @@ const Ed = (() => {
     dock = h('div', { className: 'dock', role: 'toolbar', 'aria-label': '授業モード' },
       h('div', { className: 'grp' }, ib('back', '前へ', backward), h('span', { id: 'dPage' }, `${pi + 1}/${P.length}`), ib('next', '次へ', forward), ib('plus', '白紙を追加', () => insertPage(pi + 1))),
       h('div', { className: 'grp' }, t('pen', 'ペン'), t('hl', '蛍光ペン'), t('eraser', '消しゴム'), t('laser', 'レーザーポインター'), t('shape', '図形'), ['pen', 'hl', 'eraser', 'laser', 'shape'].includes(T) ? ib('gear', '道具の設定', e => toolPop(e.currentTarget)) : null, pal && swatches(pal.slice(0, 5), S[T].c, c => { S[T].c = c; saveSet(); buildDock(); }), ib('undo', '元に戻す', doUndo, { id: 'dUndo' })),
-      h('div', { className: 'grp' }, h('button', { type: 'button', className: 'ib', 'aria-label': 'スポットライト', title: 'スポットライト', 'aria-pressed': String(!!spot), onclick: () => { toggleSpot(); buildDock(); } }, icon('spot')), h('button', { type: 'button', className: 'ib', 'aria-label': '画面を隠す', title: '画面を隠す', 'aria-pressed': String(!!curt), onclick: () => { toggleCurt(); buildDock(); } }, icon('curtain')), ib('tools', '教科の道具', () => Kit.menu()), ib('timer', 'タイマー', timer), ib('play', '書いた順に再生', startReplay), root.requestFullscreen ? ib('full', '全画面', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('この画面では全画面にできません')); }) : null, ib('x', '授業モードを終わる', () => setPresent(false))));
+      h('div', { className: 'grp' }, h('button', { type: 'button', className: 'ib', 'aria-label': 'スポットライト', title: 'スポットライト', 'aria-pressed': String(!!spot), onclick: () => { toggleSpot(); buildDock(); } }, icon('spot')), h('button', { type: 'button', className: 'ib', 'aria-label': '画面を隠す', title: '画面を隠す', 'aria-pressed': String(!!curt), onclick: () => { toggleCurt(); buildDock(); } }, icon('curtain')), ib('tools', '教科の道具', () => Kit.menu()), ib('star', 'よく使うもの', e => Handy.shelfPop(e.currentTarget)), ib('timer', 'タイマー', timer), ib('play', '書いた順に再生', startReplay), root.requestFullscreen ? ib('full', '全画面', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('この画面では全画面にできません')); }) : null, ib('x', '授業モードを終わる', () => setPresent(false))));
     root.append(dock); bars(); status();
   }
   function dragEl(el, fn) { el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); const m = x => fn(x), u = () => { el.removeEventListener('pointermove', m); }; el.addEventListener('pointermove', m); el.addEventListener('pointerup', u, { once: true }); el.addEventListener('pointercancel', u, { once: true }); }); }
@@ -715,12 +726,18 @@ const Ed = (() => {
   /* ---- 開く・閉じる ---- */
   async function openNote(id, at) {
     const n = Store.notes.get(id); if (!n) return; const ps = []; for (const r of n.pages) { const p = await Store.getPage(r.id); if (p) ps.push(p); }
-    if (!ps.length) return toast('ノートを読み込めませんでした');
+    if (!ps.length) return toast('ノートを読み込めませんでした'); const first = Math.min(at ?? n.last ?? 0, ps.length - 1); await Promise.race([Promise.all([ps[first], ps[first + 1]].map(Pic.open)), new Promise(r => setTimeout(r, 400))]).catch(() => {});
     note = n; P = ps; undo = []; redo = []; caches.clear(); bgs.clear(); hidden.clear(); sharp = null; sel = null; open = true; present = false; root.classList.remove('present');
-    $('#lib').hidden = true; root.hidden = false; pi = Math.min(at ?? n.last ?? 0, P.length - 1); layout(); tools(); opts(); topbar(); stage.dataset.tool = S.tool; SW = 1; resize(); cam.z = fitZ(); goPage(pi); setTimeout(() => Mat.extra().catch(() => {}), 1500);
+    $('#lib').hidden = true; root.hidden = false; pi = Math.min(at ?? n.last ?? 0, P.length - 1); layout(); Handy.shelf(); tools(); opts(); topbar(); stage.dataset.tool = S.tool; SW = 1; resize(); cam.z = fitZ(); goPage(pi); warm(n);
   }
+  /* 開いた後に、このノートの図が使うデータを読む。前に描いた絵があるときは、先にそれを見せているので急がない */
+  async function warm(n) {
+    await new Promise(r => setTimeout(r, Pic.on ? 700 : 60)); if (note !== n || !open) return; const L = [P[pi], ...P].flatMap(p => p?.els.filter(e => e.s === 'mat' && Mat.lacks(e)) || []);
+    await Promise.all(L.map(e => Mat.ready(e))).catch(() => {}); if (note !== n || !open) return; if (Pic.on && !L.some(Mat.lacks)) { Pic.clear(); for (const p of P) if (p.els.some(Mat.late)) refresh(p); } keepPic(); setTimeout(() => Mat.extra().catch(() => {}), 900);
+  }
+  const keepPic = wait => { if (open && P[pi]) Pic.keep(P[pi], () => act || performance.now() - lastPen < 1500, wait); };
   async function close() {
-    Gauge.clear(); Sound.stop(); Kit.closeAll(); if (txt) endText(); cancelAct(); dropSel(); if (replay) stopReplay(); if (present) { present = false; root.classList.remove('present'); dock?.remove(); spot?.remove(); curt?.remove(); clock?.stop(); dock = spot = curt = null; }
+    Handy.sizeMode(false); Gauge.clear(); Sound.stop(); Kit.closeAll(); if (txt) endText(); cancelAct(); dropSel(); if (replay) stopReplay(); if (present) { present = false; root.classList.remove('present'); dock?.remove(); spot?.remove(); curt?.remove(); clock?.stop(); dock = spot = curt = null; }
     closePop(); await flush(); note.last = pi; Store.saveNote(note, true); open = false; root.hidden = true; $('#lib').hidden = false; for (const c of caches.values()) c.cv.width = 0; caches.clear(); bgs.clear(); undo = []; redo = []; Lib.draw();
   }
   Mat.onLoad = () => { if (open) for (const p of P) if (p.els.some(Mat.late)) refresh(p); };
@@ -728,5 +745,7 @@ const Ed = (() => {
   new ResizeObserver(resize).observe(stage);
   addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAct(); flush(); } });
   new MutationObserver(ask).observe(document.documentElement, { attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', ask);
-  return { insert, swap, addImages, setTool, saveSet, toPage, toScr, fingerDraws, timer, put: (i, e) => P[i] && add(P[i], e), draft(i, e) { draftEl = e ? [i, e] : null; drawLive(); }, insertText(s, fs = 22) { const i = pi, p = P[i], [x, y] = toPage(i, SW / 2, SH / 2), n = s.split('\n'), w = Math.min(p.w - 40, Math.max(...n.map(l => [...l].reduce((a, c) => a + (c.charCodeAt(0) < 256 ? .6 : 1.02), 0))) * fs + 12), hh = n.length * fs * 1.5; const [tx, ty] = room(p, w, hh, x, y); reveal(i, ty, hh); insertRaw(i, { t: 't', x: tx, y: ty, w, fs, c: S.text.c, b: false, ff: S.text.ff, s }); }, get page() { return pi; }, get present() { return present; }, get size() { return [SW, SH]; }, pasteEls: els => paste(els, 0), open: openNote, close, flush, S, get state() { return open ? { note: note.id, pi } : null; }, get P() { return P; }, get cam() { return cam; }, get sel() { return sel; } };
+  const x = { get P() { return P; }, sizePages, fit: fitPage, dropSel, opts, insertPage, overview, paperSheet, tapes, startReplay, paste: () => clip ? paste() : toast('コピーしたものがありません'), stampIcon, inkCss, buildDock, place: placeOver, inUnit, refit, editSel,
+    edit: (id, f, tag) => { if (sel?.ids.has(id)) editSel(e => e.id === id ? f(e) : e, tag); }, find: id => sel?.els.find(e => e.id === id) };
+  return { x, undo: doUndo, insert, swap, addImages, setTool, saveSet, toPage, toScr, fingerDraws, timer, put: (i, e) => P[i] && add(P[i], e), draft(i, e) { draftEl = e ? [i, e] : null; drawLive(); }, insertText(s, fs = 22) { const i = pi, p = P[i], [x, y] = toPage(i, SW / 2, SH / 2), n = s.split('\n'), w = Math.min(p.w - 40, Math.max(...n.map(l => [...l].reduce((a, c) => a + (c.charCodeAt(0) < 256 ? .6 : 1.02), 0))) * fs + 12), hh = n.length * fs * 1.5; const [tx, ty] = room(p, w, hh, x, y); reveal(i, ty, hh); insertRaw(i, { t: 't', x: tx, y: ty, w, fs, c: S.text.c, b: false, ff: S.text.ff, s }); }, get page() { return pi; }, get present() { return present; }, get size() { return [SW, SH]; }, pasteEls: els => paste(els, 0), open: openNote, close, flush, S, get state() { return open ? { note: note.id, pi } : null; }, get P() { return P; }, get cam() { return cam; }, get sel() { return sel; } };
 })();

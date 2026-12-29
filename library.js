@@ -1,7 +1,7 @@
 /* library.js: 本棚(ノートの一覧、フォルダー、検索、作成)と起動処理 */
 const COVERS = ['#1f3fd1', '#e23d3d', '#f2b705', '#17876a', '#f07ba0', '#2b2f38', '#58b4e0', '#ef7f1a'];
 const PATS = ['band', 'dots', 'stripe', 'wave', 'plain'];
-const SIZES = { p: [794, 1123], l: [1123, 794], w: [1280, 720] };
+const SIZES = { p: [794, 1123], l: [1123, 794], w: [1280, 720], q: [1024, 768], bp: [688, 971], bl: [971, 688], a3: [1587, 1123], s: [900, 900] }, SIZE_LIST = [['p', 'A4 縦'], ['l', 'A4 横'], ['w', '16:9'], ['q', '4:3'], ['bp', 'B5 縦'], ['bl', 'B5 横'], ['a3', 'A3 横'], ['s', '正方形']];
 function paperPicker(bg, fn) {
   const box = h('div', { className: 'papers' }), draw = () => box.replaceChildren(...Ink.TEMPLATES.map(([t, l]) => { const c = h('canvas', { width: 150, height: 190 }), g = c.getContext('2d'); g.scale(150 / 420, 150 / 420); Ink.drawPaper(g, { t, paper: bg.paper }, 420, 532); return h('button', { type: 'button', 'aria-pressed': String(bg.t === t), onclick: () => { bg = { ...bg, t }; fn(bg); draw(); } }, c, h('span', {}, l)); }));
   draw(); return h('div', {}, seg([['white', '白'], ['cream', 'クリーム'], ['green', '黒板'], ['black', '黒']], bg.paper || 'white', v => { bg = { ...bg, paper: v }; fn(bg); draw(); }, '紙の色'), box);
@@ -27,7 +27,7 @@ const Lib = (() => {
   function newSheet() {
     let bg = { t: 'line', paper: 'white' }, size = 'p'; const cover = { c: COVERS[Math.floor(Math.random() * COVERS.length)], p: 'band' }, name = h('input', { id: 'newName', type: 'text', placeholder: '例: 数学 二次関数', maxlength: '80', 'aria-label': 'ノート名' });
     const cs = h('div', { className: 'covers' }), dc = () => cs.replaceChildren(...COVERS.map(c => h('button', { type: 'button', className: 'sw', 'aria-label': '表紙の色', 'aria-pressed': String(c === cover.c), onclick: () => { cover.c = c; dc(); } }, h('i', { style: { background: c } }))), ...PATS.map(p => h('button', { type: 'button', className: 'cov mini', 'data-p': p, 'aria-label': '表紙の柄', 'aria-pressed': String(p === cover.p), style: { '--c': cover.c }, onclick: () => { cover.p = p; dc(); } }))); dc();
-    sheet('新しいノート', [name, h('h3', {}, '表紙'), cs, h('h3', {}, '用紙の向き'), seg([['p', 'A4 縦'], ['l', 'A4 横'], ['w', '授業用 16:9']], size, v => { size = v; }, '用紙の向き'), h('h3', {}, '用紙'), paperPicker(bg, b => { bg = b; })], close => [btn('作成する', async () => { close(); const n = await create(mkNote({ title: name.value.trim() || '無題のノート', cover }), [blank(size, bg)]); Ed.open(n.id); }, 'main')], 'wide');
+    sheet('新しいノート', [name, h('h3', {}, '表紙'), cs, h('h3', {}, '紙の大きさ(後からでも変えられます)'), seg(SIZE_LIST, size, v => { size = v; }, '紙の大きさ'), h('h3', {}, '用紙'), paperPicker(bg, b => { bg = b; })], close => [btn('作成する', async () => { close(); const n = await create(mkNote({ title: name.value.trim() || '無題のノート', cover }), [blank(size, bg)]); Ed.open(n.id); }, 'main')], 'wide');
   }
   async function importFile(files) {
     let last = null;

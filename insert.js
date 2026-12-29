@@ -96,9 +96,10 @@ const Ins = (() => {
   function shapeTiles(done) {
     return [h('h3', {}, '平面図形'), h('div', { className: 'mgrid' }, Object.entries(Mat.PLANE).map(([k, p]) => planeTile(k, p, done))), h('h3', {}, '立体図形'), h('div', { className: 'mgrid' }, Object.entries(Graph.SOLIDS).map(([k, [n]]) => solidTile(k, n, done)))];
   }
-  const pickShape = (k, done) => () => { Ed.S.shape.s = k; Ed.saveSet(); done(); Ed.setTool('shape'); toast('ドラッグした大きさで描けます。タップでも入ります'); };
-  const planeTile = (k, p, done) => tile(p[0], { t: 'h', s: p[2] ? 'curve' : 'poly', unit: Mat.unit(k), c: 'ink', w: 1.8 }, 60 * (p[3] || 1), 60, pickShape('p:' + k, done));
-  const solidTile = (k, n, done) => { const e = solidEl(k), s = Graph.solid(e); return tile(n, e, s.w * 30, s.h * 30, pickShape('s:' + k, done)); };
+  let grabFn = null; // 「よく使うもの」に登録するときは、選んだものを渡すだけ
+  const pickShape = (k, done, n, el) => () => { if (grabFn) { const g = grabFn; done(); return g({ shape: k, n, el }); } Ed.S.shape.s = k; Ed.saveSet(); done(); Ed.setTool('shape'); toast('ドラッグした大きさで描けます。タップでも入ります'); };
+  const planeTile = (k, p, done) => tile(p[0], { t: 'h', s: p[2] ? 'curve' : 'poly', unit: Mat.unit(k), c: 'ink', w: 1.8 }, 60 * (p[3] || 1), 60, pickShape('p:' + k, done, p[0], { t: 'h', s: p[2] ? 'curve' : 'poly', c: 'ink', w: 2, q: Mat.place(Mat.unit(k), 0, 0, 60 * (p[3] || 1), 60) }));
+  const solidTile = (k, n, done) => { const e = solidEl(k), s = Graph.solid(e); return tile(n, e, s.w * 30, s.h * 30, pickShape('s:' + k, done, n, { ...e, q: boxQ(0, 0, s.w * 30, s.h * 30) })); };
 
   /* 検索: ひらがなとカタカナ、全角と半角、大文字と小文字を区別しない */
   const fold = s => String(s).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・]/g, '');
@@ -107,7 +108,7 @@ const Ins = (() => {
     const S = Ed.S, tabs = choice ? [['イラスト', 'イラスト']] : [['fig', '図形'], ...Mat.GROUPS.map(g => [g, g]), ['mine', '自分の素材']], body = h('div', { className: 'pbody' }), head = h('div', { className: 'phead' }); let cur = start || S.ptab || 'fig', turn = 0, io = null; if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
     const close = () => s.close(), find = h('input', { type: 'search', placeholder: 'さがす(例: 心臓、ねこ、グラフ、円すい)', 'aria-label': '図や素材をさがす', autocomplete: 'off', oninput: later(() => find.value.trim() ? search(find.value) : show(cur)) });
     const use = it => { // it: {i:絵} か素材
-      if (choice) { close(); return choice(it.id); }
+      if (choice) { close(); return choice(it.id); } if (grabFn) { const g = grabFn; close(); return g(it.p ? { k: 'ill', o: { i: it.id }, n: it.n } : { k: it.id, o: it.o, n: it.n }); }
       const how = it.g === 'スタンプ' ? S.how2 || 'stamp' : S.how || 'put', e = it.p ? illEl(it.id) : Mat.make(it.id, it.o); if (it.p) { S.irec = [it.id, ...(S.irec || []).filter(x => x !== it.id)].slice(0, 24); Ed.saveSet(); } close();
       if (it.g !== 'スタンプ' && !it.p && it.k !== 'emoji') return it.ask || (it.g === 'イラスト' && how === 'set') ? matSheet(e) : put(e);
       if (how === 'set') return matSheet(e); if (how === 'put') return put(e); useStamp({ k: e.k, o: it.p ? e.o : it.o || {} }); Ed.setTool('stamp'); toast('押したい所をタップしてください');
@@ -137,7 +138,7 @@ const Ins = (() => {
       const L = Mat.list.filter(m => m.g === k), subs = [...new Set(L.map(m => m.sub || ''))];
       body.replaceChildren(...subs.flatMap(sb => [sb ? h('h3', {}, sb) : null, h('div', { className: 'mgrid' }, L.filter(m => (m.sub || '') === sb).map(matTile))]).filter(Boolean), k === 'スタンプ' ? btn('自分の言葉でスタンプを作る', () => { close(); matSheet(Mat.make('seal', { s: 'ナイス！' })); }, 'wide') : '');
     };
-    const s = sheet(choice ? '絵を選ぶ' : '図・素材・スタンプ', [h('div', { className: 'pfind' }, find), choice ? '' : seg(tabs, cur, show, '種類'), head, body], null, 'wide pick'); show(cur); $('.pick .seg [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const s = sheet(choice ? '絵を選ぶ' : '図・素材・スタンプ', [h('div', { className: 'pfind' }, find), choice ? '' : seg(tabs, cur, show, '種類'), head, body], null, 'wide pick'); s.done.then(() => { grabFn = null; }); show(cur); $('.pick .seg [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     if (!Mat.full && !choice) Mat.extra().then(() => { if (body.isConnected) find.value.trim() ? search(find.value) : show(cur); }, () => {});
   }
   const put = async e => { await Mat.ready(e); const [w, hh] = Mat.size(e), k = e.k === 'ill' || e.k === 'emoji' ? 1.4 : 1; Ed.insert(e, w * k, hh * k); };
@@ -151,6 +152,19 @@ const Ins = (() => {
 
   /* ---- 素材の設定 ---- */
   const LOOKS = { hue: 0, lt: 0, lw: 1, fz: 1, a: 1 };
+  /* 項目 1 つ分の入力欄。設定の画面と、ページの上の帯の両方で使う。set(項目, 値)、all(全部の項目) */
+  function fieldOf(e, [k, l, t, a, b, st, df], set, all) {
+    const M = Mat.def(e.k), v = e.o[k] ?? (typeof df === 'function' ? undefined : df) ?? M.o?.[k], to = x => set(k, x);
+    if (t === 'num' || t === 'rng') return range(l, a, b, st || 1, v ?? a, to); if (t === 'tog') return toggle(l, v, to);
+    if (t === 'sel') return h('div', { className: 'mf' + (a.length > 4 ? ' wide' : '') }, h('span', {}, l), a.length > 11 ? select(l, a, v ?? a[0][0], to) : seg(a, v ?? a[0][0], to, l));
+    if (t === 'color') return Form.color(l, v ?? a, to, a); if (t === 'rows') return Form.rows(l, v, typeof a === 'function' ? a({ ...M.o, ...e.o }) : a, b, st, to); if (t === 'five') return Form.five(l, v, a, to); if (t === 'digits') return Form.digits(l, v, a, to);
+    if (t === 'notes') return Form.notes(l, v, e.o, to); if (t === 'keys') return Form.keys(l, v, e.o.n || 1, to);
+    if (t === 'tex') return Fml.field(l, v, to);
+    if (t === 'area') return field(l, v, to, { area: a || 5, cls: 'wide' }); if (t === 'table') return h('div', { className: 'wide' }, tableEditor(e.o, all));
+    return field(l, v, to);
+  }
+  /* 項目を変えて図の大きさの比が変わったら、同じ縮尺になるように枠を直す */
+  const resized = (o, e) => { const q = o.q, [w0, h0] = Mat.size(o), [w1, h1] = Mat.size(e), u = [(q[2] - q[0]) / w0 * w1, (q[3] - q[1]) / w0 * w1], v = [(q[6] - q[0]) / h0 * h1, (q[7] - q[1]) / h0 * h1]; return { ...o, o: e.o, st: e.st, c: e.c, q: [q[0], q[1], q[0] + u[0], q[1] + u[1], q[0] + u[0] + v[0], q[1] + u[1] + v[1], q[0] + v[0], q[1] + v[1]] }; };
   function matSheet(e0, old, stampOnly) {
     let e = { ...e0, o: { ...e0.o } }; const M = Mat.def(e.k), prev = canvasOf(560, 330, 'gprev mprev'), form = h('div', { className: 'mform' });
     const draw = later(() => { const c = prev.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, 560, 330); if (e.st?.a < 1 || e.o.rim || e.k === 'ill') { c.fillStyle = '#f1f3f8'; for (let y = 0; y < 330; y += 22) for (let x = y / 22 % 2 * 22; x < 560; x += 44) c.fillRect(x, y, 22, 22); } const [W, H] = Mat.size(e), k = Math.min(520 / W, 294 / H, 3); view = [(560 - W * k) / 2, (330 - H * k) / 2, k]; Ink.drawEl(c, { ...e, q: boxQ(view[0], view[1], W * k, H * k) }, 'white'); }); let view = [0, 0, 1];
@@ -158,16 +172,7 @@ const Ins = (() => {
     const setSt = (k, v) => { const st = { ...e.st, [k]: v }; for (const x in st) if (st[x] == null || st[x] === LOOKS[x] || st[x] === false) delete st[x]; e = { ...e, st: Object.keys(st).length ? st : undefined }; draw(); }; let shown = '';
     const fields = M.f || [];
     const when = f => { const w = typeof f[f.length - 1] === 'function' && f[2] !== 'rows' ? f[f.length - 1] : null; return !w || w({ ...M.o, ...e.o }); }, shape = () => fields.map(f => when(f) ? 1 : 0).join('') + (e.k === 'chart' ? e.o.k : '');
-    const line = ([k, l, t, a, b, st, df]) => {
-      const v = e.o[k] ?? (typeof df === 'function' ? undefined : df) ?? M.o?.[k], to = x => set(k, x);
-      if (t === 'num' || t === 'rng') return range(l, a, b, st || 1, v ?? a, to); if (t === 'tog') return toggle(l, v, to);
-      if (t === 'sel') return h('div', { className: 'mf' + (a.length > 4 ? ' wide' : '') }, h('span', {}, l), a.length > 11 ? select(l, a, v ?? a[0][0], to) : seg(a, v ?? a[0][0], to, l));
-      if (t === 'color') return Form.color(l, v ?? a, to, a); if (t === 'rows') return Form.rows(l, v, typeof a === 'function' ? a({ ...M.o, ...e.o }) : a, b, st, to); if (t === 'five') return Form.five(l, v, a, to); if (t === 'digits') return Form.digits(l, v, a, to);
-      if (t === 'notes') return Form.notes(l, v, e.o, to); if (t === 'keys') return Form.keys(l, v, e.o.n || 1, to);
-      if (t === 'tex') return Fml.field(l, v, to);
-      if (t === 'area') return field(l, v, to, { area: a || 5, cls: 'wide' }); if (t === 'table') return h('div', { className: 'wide' }, tableEditor(e.o, n => { e = { ...e, o: n }; draw(); }));
-      if (t === 'paint') return paintBar(); return field(l, v, to);
-    };
+    const line = f => f[2] === 'paint' ? paintBar() : fieldOf(e, f, set, n => { e = { ...e, o: n }; draw(); });
     /* どの素材にも共通の見た目。使っている色を拾って、1 色ずつ変えられるようにする */
     const looks = h('div', { className: 'looks' }); let lookKey = '';
     const relook = () => { Promise.resolve(Mat.ready(e)).then(() => { const p = Mat.parts(e), key = p.text + p.cols.join() + e.o.mo; if (key !== lookKey) { lookKey = key; look(p); } }); };
@@ -186,7 +191,7 @@ const Ins = (() => {
     const asStamp = close => { close(); useStamp({ k: e.k, o: e.o, ...(e.st ? { st: e.st } : {}), ...(e.c !== 'ink' ? { c: e.c } : {}) }); Ed.setTool('stamp'); toast('押したい所をタップしてください'); }, stampy = ['スタンプ', 'イラスト'].includes(M.g), name = e.k === 'ill' ? Mat.ills?.by.get(e.o.i)?.n || M.n : M.n;
     sheet(name + 'の設定', h('div', { className: 'gsheet' }, h('div', { className: 'gl' }, prev), h('div', { className: 'gr' }, form, looks)), close => [stampOnly ? null : stampy && !old ? btn('続けて押す', () => asStamp(close)) : null, btn(stampOnly ? 'このスタンプを使う' : old ? '変更する' : 'ページに入れる', () => {
       if (stampOnly) return asStamp(close); close(); if (!old) return put(e);
-      Ed.swap(old.id, o => { const q = o.q, [w0, h0] = Mat.size(o), [w1, h1] = Mat.size(e), u = [(q[2] - q[0]) / w0 * w1, (q[3] - q[1]) / w0 * w1], v = [(q[6] - q[0]) / h0 * h1, (q[7] - q[1]) / h0 * h1]; return { ...o, o: e.o, st: e.st, c: e.c, q: [q[0], q[1], q[0] + u[0], q[1] + u[1], q[0] + u[0] + v[0], q[1] + u[1] + v[1], q[0] + v[0], q[1] + v[1]] }; });
+      Ed.swap(old.id, o => resized(o, e));
     }, 'main')].filter(Boolean), 'wide'); shown = shape(); build(); draw(); Mat.ready(e)?.then(draw);
   }
   /* ---- 図形と立体の設定: 辺の長さ、角度、図に書く長さや名前 ---- */
@@ -222,5 +227,5 @@ const Ins = (() => {
   }
   const editable = e => e.s === 'graph' || e.s === 'axes' || !!Shape.kind(e) || (e.s === 'mat' && !!Mat.def(e.k));
   const edit = e => e.s === 'graph' || e.s === 'axes' ? graphSheet(e) : e.s === 'mat' ? matSheet(e, e) : shapeSheet(e);
-  return { put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl };
+  return { fieldOf, resized, grab(fn) { grabFn = fn; picker(); $('.pick h2').textContent = '登録するものを選ぶ'; }, put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl };
 })();

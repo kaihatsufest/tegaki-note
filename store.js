@@ -61,7 +61,7 @@ const Store = (() => {
   async function destroy(id) {
     const n = notes.get(id); if (!n) return;
     notes.delete(id); await del('notes', id);
-    for (const p of [...(n.pages || []), ...(n.gone || []).map(id => ({ id }))]) { pages.delete(p.id); await del('pages', p.id); }
+    for (const p of [...(n.pages || []), ...(n.gone || []).map(id => ({ id }))]) { pages.delete(p.id); await del('pages', p.id); await quiet(undefined, 'pic:' + p.id); }
     emit('notes', id); await sweep();
   }
   async function sweep() { // どのページからも使われていない画像・PDF を消す
@@ -73,5 +73,11 @@ const Store = (() => {
     for (const p of pages.values()) blobsOf(p).forEach(b => used.add(b));
     for (const k of keys) if (!used.has(k)) { blobs.delete(k); await del('blobs', k); }
   }
-  return { notes, pages, load, saveNote, savePage, getPage, addBlob, getBlob, destroy, get, put, now, pack, unpack, blobsOf, on: f => listeners.add(f), get saving() { return writing > 0; }, get persistent() { return !!idb; }, live: k => [...notes.values()].filter(n => n.k === k) };
+  /* 地図などのデータは、一度読んだら端末に置く。オフライン用の保存(sw.js)が動いているときは、そちらに任せる。中身を変えたら LIB を上げる */
+  const LIB = 1, quiet = async (v, key) => { if (idb) try { await rq('kv', 'readwrite', s => v === undefined ? s.delete(key) : s.put(v, key)); } catch { /* 置けなくても、次に読み直すだけ */ } };
+  async function file(path) {
+    const own = !navigator.serviceWorker?.controller, key = 'file:' + path, c = own && await get('kv', key); if (c && c.v === LIB) return JSON.parse(c.s);
+    const r = await fetch(path); if (!r.ok) throw new Error(r.status); const s = await r.text(), j = JSON.parse(s); if (own) quiet({ v: LIB, s }, key); return j;
+  }
+  return { file, quiet, notes, pages, load, saveNote, savePage, getPage, addBlob, getBlob, destroy, get, put, now, pack, unpack, blobsOf, on: f => listeners.add(f), get saving() { return writing > 0; }, get persistent() { return !!idb; }, live: k => [...notes.values()].filter(n => n.k === k) };
 })();

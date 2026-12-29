@@ -11,7 +11,7 @@ const Atlas = (() => {
     const own = a.map(() => []), g = t.g.map(([q, P], i) => { const rings = Array.isArray(P[0]?.[0]) ? P : P.map(r => [r]); for (const p of rings) for (const r of p) for (const k of r) { const u = own[k < 0 ? ~k : k]; if (u[u.length - 1] !== i) u.push(i); } return { q, P: rings }; });
     return { a, g, own, big: big || ((x, y) => x !== y) };
   }
-  const read = f => fetch(f).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  const read = f => Store.file(f);
   const load = k => jobs[k] = jobs[k] || (k === 'd' ? script('atlas-data.js') : read(FILE[k]).then(j => {
     if (k === 'w') got.w = { c: topo(j.c), l: topo(j.l), r: topo(j.r), cap: j.cap }; else if (k === 't') got.t = { k: topo(j.k), z: topo(j.z), p: topo(j.p) };
     else { got[k] = topo(j); if (k === 'm') { const g = got.m.g; got.m.big = (a, b) => g[a].q[1] !== g[b].q[1]; } if (k === 'j') got.j.biwa = j.biwa; }
