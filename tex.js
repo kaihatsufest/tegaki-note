@@ -2,7 +2,8 @@
    数式は「文字と線の並び」に直して覚えておき、素材と同じ道具(Mat の p)で描くので、拡大してもにじまない。大きさの単位は em。 */
 const Tex = (() => {
   const FONT = { m: 'NoteMain', b: 'NoteMainB', i: 'NoteMath', a: 'NoteAMS', z: 'NoteBig' }, BACK = ',"Times New Roman","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif';
-  let ok = false, job = null; const cache = new Map(), mc = document.createElement('canvas').getContext('2d'), fam = f => FONT[f] + BACK;
+  let ok = false, job = null; const cache = new Map(), mc = document.createElement('canvas').getContext('2d'), famK = f => FONT[f] + BACK; let hand = ''; // hand: 手書き風の書体で組むとき(計算の答え)
+  const fam = f => hand && 'mib'.includes(f) ? hand + ',' + famK(f) : famK(f);
   const load = () => job = job || Promise.all([['m', 'Main-Regular'], ['b', 'Main-Bold'], ['i', 'Math-Italic'], ['a', 'AMS-Regular'], ['z', 'Size2-Regular']].map(([k, f]) => new FontFace(FONT[k], `url(lib/fonts/KaTeX_${f}.woff2)`).load().then(x => document.fonts.add(x)))).then(() => { ok = true; cache.clear(); }).catch(e => { job = null; throw e; });
   const wid = (s, f) => { mc.font = `100px ${fam(f)}`; return mc.measureText(s).width / 100; };
 
@@ -80,12 +81,15 @@ const Tex = (() => {
   }
   const shiftX = (x, v) => move({ o: [x] }, v, 0)[0];
   /* 改行(\\)で段に分ける。戻り値の y は一番上が 0 */
-  function layout(s) {
-    const k = String(s); let r = cache.get(k); if (r) return r; let L = [[]]; try { const n = parse(k); for (const a of n.a) a.t === 'nl' ? L.push([]) : L[L.length - 1].push(a); L = L.map(a => row({ t: 'row', a }, 1, 0)); } catch { L = [glyph(k || ' ', 'm')]; }
-    let y = 0, W = 0, base = 0; const o = []; L.forEach((b, i) => { y += Math.max(b.a, .6); if (!i) base = y; o.push(...move(b, 0, y)); y += Math.max(b.d, .1) + (i < L.length - 1 ? .4 : 0); W = Math.max(W, b.w); }); r = { w: Math.max(W, .5), h: Math.max(y, .7), base, o }; if (ok) { cache.set(k, r); if (cache.size > 900) cache.delete(cache.keys().next().value); } return r;
+  function layout(s, ff) {
+    if (ff) { hand = Ink.fam(ff)[2]; try { return layout1(String(s), ff + '|'); } finally { hand = ''; } } return layout1(String(s), '');
+  }
+  function layout1(k, pre) {
+    let r = cache.get(pre + k); if (r) return r; let L = [[]]; try { const n = parse(k); for (const a of n.a) a.t === 'nl' ? L.push([]) : L[L.length - 1].push(a); L = L.map(a => row({ t: 'row', a }, 1, 0)); } catch { L = [glyph(k || ' ', 'm')]; }
+    let y = 0, W = 0, base = 0; const o = []; L.forEach((b, i) => { y += Math.max(b.a, .6); if (!i) base = y; o.push(...move(b, 0, y)); y += Math.max(b.d, .1) + (i < L.length - 1 ? .4 : 0); W = Math.max(W, b.w); }); r = { w: Math.max(W, .5), h: Math.max(y, .7), base, o }; if (ok) { cache.set(pre + k, r); if (cache.size > 900) cache.delete(cache.keys().next().value); } return r;
   }
   function draw(p, s, x, y, f, o = {}) { // f: 文字の大きさ
-    const b = layout(s), c = o.c || 'ink'; for (const [t, a, ...r] of b.o) if (t === 'T') p.T(a, x + r[0] * f, y + r[1] * f, r[2] * f, { ff: fam(r[3]), raw: 1, al: 'left', bl: 'alphabetic', c, b: r[4] === 'b' }); else if (t === 'L') p.L(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { c, aw: r[0] * f }); else p.P(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { f: c, s: 0 }); return b;
+    const b = layout(s, o.ff), c = o.c || 'ink', hf = o.ff ? Ink.fam(o.ff)[2] + ',' : '', fam = f => (hf && 'mib'.includes(f) ? hf : '') + famK(f); for (const [t, a, ...r] of b.o) if (t === 'T') p.T(a, x + r[0] * f, y + r[1] * f, r[2] * f, { ff: fam(r[3]), raw: 1, al: 'left', bl: 'alphabetic', c, b: r[4] === 'b' }); else if (t === 'L') p.L(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { c, aw: r[0] * f }); else p.P(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { f: c, s: 0 }); return b;
   }
-  return { load, layout, draw, get ok() { return ok; } };
+  return { load, layout, draw, flush: () => cache.clear(), get ok() { return ok; } };
 })();

@@ -182,8 +182,8 @@ select{height:44px;border:1.5px solid var(--line);border-radius:12px;background:
 .frac i+i{border-top:max(1px,.07em) solid currentColor;padding-top:.06em}
 
 /* 計算と清書 */
-.hwp{position:absolute;z-index:6;display:flex;align-items:center;gap:4px;max-width:calc(100% - 12px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:14px;background:var(--panel);box-shadow:0 6px 20px #0004,0 0 0 1px var(--line);white-space:nowrap}.hwp .btn{flex:none}.hwp>span{padding:0 8px;font-weight:700}
-.hwr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;max-width:min(420px,84vw)}.hwr .btn{min-width:44px;font-size:19px}.hwr input{width:5em}.hwt{flex:none}
+.hwp{position:absolute;z-index:6;display:flex;align-items:center;gap:4px;max-width:calc(100% - 12px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:14px;background:var(--panel);box-shadow:0 6px 20px #0004,0 0 0 1px var(--line);white-space:nowrap}.hwp .btn{flex:none}.hwp>span{flex:none;padding:0 8px;font-weight:700}
+.hwr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;max-width:min(420px,84vw)}.hwr .btn{min-width:44px;font-size:19px}.hwr input{width:5em}.hwf{overflow-x:auto;padding:4px 2px;max-width:min(420px,84vw)}.hwf canvas,.hwp .ql canvas{display:block;position:static!important;flex:none}.hwg{display:grid;grid-template-columns:repeat(7,1fr);max-height:min(210px,30vh);overflow-y:auto}.hwg .btn,.hwr .btn{padding-inline:4px;min-width:40px}.hwm{position:absolute;z-index:5;border:2px solid var(--accent,#2f6df6);border-radius:8px;pointer-events:none}.hwt{flex:none}
 .txt.gk{writing-mode:vertical-rl;color:transparent!important;caret-color:transparent;-webkit-text-fill-color:transparent}
 .txt.gk::selection{background:none}
 .hd.grb{transform:translate(-50%,-50%);cursor:grab;z-index:3}.hd.grb::after{inset:12px;background:#12805c;border-color:#fff;box-shadow:0 0 0 2px #12805c}.hd.grb.cx::after{inset:8px 17px;border-radius:6px}.hd.grb.cy::after{inset:17px 8px;border-radius:6px}.hd.grb.edge::after{border-radius:5px}

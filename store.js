@@ -75,7 +75,7 @@ const Store = (() => {
     for (const k of keys) if (!used.has(k)) { blobs.delete(k); await del('blobs', k); }
   }
   /* 地図などのデータは、一度読んだら端末に置く。オフライン用の保存(sw.js)が動いているときは、そちらに任せる。中身を変えたら LIB を上げる */
-  const LIB = 1, quiet = async (v, key) => { if (idb) try { await rq('kv', 'readwrite', s => v === undefined ? s.delete(key) : s.put(v, key)); } catch { /* 置けなくても、次に読み直すだけ */ } };
+  const LIB = 2, quiet = async (v, key) => { if (idb) try { await rq('kv', 'readwrite', s => v === undefined ? s.delete(key) : s.put(v, key)); } catch { /* 置けなくても、次に読み直すだけ */ } };
   async function file(path) {
     const own = !navigator.serviceWorker?.controller, key = 'file:' + path, c = own && await get('kv', key); if (c && c.v === LIB) return JSON.parse(c.s);
     const r = await fetch(path); if (!r.ok) throw new Error(r.status); const s = await r.text(), j = JSON.parse(s); if (own) quiet({ v: LIB, s }, key); return j;
