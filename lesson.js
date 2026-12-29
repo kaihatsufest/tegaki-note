@@ -44,7 +44,9 @@ const Lesson = (() => {
       arrow(c, w, pts) { // 手で書いた矢印
         g.S('pen', c, w, pts); const [a, b] = pts.slice(-2), t = Math.atan2(b[1] - a[1], b[0] - a[0]), l = 10 + w * 2.6, z = s => [b[0] - l * Math.cos(t + s), b[1] - l * Math.sin(t + s)]; g.S('pen', c, w, [z(.5), b, z(-.5)], 8);
       },
-      poly: (c, q, w = 2, s = 'poly') => add({ t: 'h', s, c, w, fl: 1, q }),
+      poly: (c, q, w = 2, s = 'poly', fl = 1) => add({ t: 'h', s, c, w, fl, q }),
+      /* 組版した式。fs は文字の大きさ(px) */
+      X(s, x, y, fs = 32, c = 'ink') { return g.M('fml', { sh: 'f', s, sz: fs / 24, ...(c === 'ink' ? {} : { fc: c }) }, x, y); },
       head(n, s, sub) { g.M('nums', { n, k: 'box', c: BLUE }, 40, 26, .9); const w = Ink.measure(s, 36, true); g.T(s, 108, 26, 36, { b: true }); g.S('brush', RED, 6, [[108, 84], [108 + w * .5, 80], [108 + w, 85]]); if (sub) g.T(sub, 132 + w, 40, 21, { c: GRAY }); }
     };
     draw(g); return { bg, els, mark };
@@ -196,5 +198,134 @@ const Lesson = (() => {
       g.M('table', { cells: [['原形', '過去形', '過去分詞'], ['go', 'went', 'gone'], ['see', 'saw', 'seen'], ['eat', 'ate', 'eaten'], ['write', 'wrote', 'written'], ['know', 'knew', 'known']], cw: 120, rh: 44, fs: 20 }, 880, 116); g.T('自分のことを英語で書こう', 44, 520, 25, { b: true, c: BLUE }); g.T('I have ... for / since ...', 44, 560, 24, { c: GRAY }); [610, 660].forEach(y => g.S('ball', '#9aa1ad', 2, [[44, y], [1236, y]], 2));
     }, true)
   ] }; };
-  return { geo, quake, meiji, english };
+  /* ---- 公式の成り立ち。数は式で確かめる: 3²+4²=5²、1〜100 の和=5050、v0=2 a=3 t=4 で x=32 v=14 ---- */
+  const GREEN = '#1f8a4c', ORANGE = '#e07a00', SKY = '#3d8fe0';
+  const Gr = { t: 'grid', paper: 'white' }, Pl = { t: 'plain', paper: 'white' }, Bd = { t: 'plain', paper: 'green' };
+  const rect = (g, c, x, y, w, h, fl = 1, t = 2.5) => g.poly(c, [x, y, x + w, y, x + w, y + h, x, y + h], t, 'poly', fl);
+  const line = (g, c, x1, y1, x2, y2, t = 3) => g.S('ball', c, t, [[x1, y1], [x2, y2]], 2);
+  const cover = (title, sub) => page(Bd, g => {
+    g.T(sub, 80, 90, 28, { c: '#ffe45c', b: true }); g.T(title, 80, 150, 58, { b: true }); g.S('brush', '#ff9d9d', 9, [[82, 248], [360, 238], [700, 250]]);
+    g.T('公式は、覚える前に「どうしてそうなるか」を\n図で確かめると、忘れても作り直せます。', 80, 310, 30);
+    g.T('授業モードで「次へ」を押すと、1 つずつ出ます。\n赤い言葉のテープは、タップするとはがれます。', 80, 600, 20, { c: '#c9e3d6' });
+  });
+
+  /* 扇形を n 個に切る。cx,cy は中心、a は向き */
+  const sector = (g, c, cx, cy, r, a, th, t = 1.5) => { const q = [cx, cy]; for (let i = 0; i <= 6; i++) { const u = a - th / 2 + th * i / 6; q.push(cx + r * Math.cos(u), cy + r * Math.sin(u)); } g.poly(c, q, t); };
+  const pie = (g, cx, cy, r, n) => { for (let i = 0; i < n; i++) sector(g, i % 2 ? RED : SKY, cx, cy, r, (i + .5) * 2 * Math.PI / n, 2 * Math.PI / n); };
+  const strip = (g, x, y, r, n) => { const th = 2 * Math.PI / n, s = r * Math.sin(th / 2), h = r * Math.cos(th / 2); for (let i = 0; i < n; i++) i % 2 ? sector(g, RED, x + i * s, y + h, r, -Math.PI / 2, th, n > 30 ? 1 : 1.5) : sector(g, SKY, x + i * s, y, r, Math.PI / 2, th, n > 30 ? 1 : 1.5); };
+
+  const circle = () => { day(); return { title: '公式の成り立ち 円の面積', cover: { c: '#2f86d6', p: 'dots' }, pages: [
+    cover('円の面積は、なぜ πr²？', '小学 6 年・中学 1 年'),
+    page(Pl, g => {
+      g.head(1, '円を切って、ならべかえる', '面積は変わらない'); pie(g, 230, 330, 150, 16); line(g, 'ink', 230, 330, 380, 330); g.T('半径 r', 270, 296, 24, { b: true });
+      g.step(); g.arrow('ink', 4, [[420, 330], [500, 320], [570, 330]]); g.T('16 個に切って\n上下たがいちがいに', 410, 362, 20, { c: GRAY }); strip(g, 640, 250, 150, 16);
+      g.step(); g.T('何の形に近い？', 600, 130, 30, { b: true }); g.F('[[平行四辺形]]', 850, 130, 30);
+      g.step(); g.T('円周は赤と青で半分ずつ。\nだから下の辺は「円周の半分」', 620, 470, 26); g.F('高さは、ほぼ [[半径 r]]', 620, 560, 28, { b: true });
+    }),
+    page(Pl, g => {
+      g.head(2, 'もっと細かく切ると', '48 個にすると、ほとんど長方形'); strip(g, 140, 210, 220, 48);
+      g.step(); line(g, ORANGE, 140, 456, 832, 456, 5); g.F('横 ＝ 円周の半分 ＝ [[π r]]', 300, 472, 28, { b: true }); line(g, GREEN, 110, 210, 110, 430, 5); g.T('縦\n＝ r', 46, 286, 28, { b: true, c: GREEN });
+      g.step(); g.T('長方形の面積 ＝ 横 × 縦', 870, 210, 28); g.X('S=\\pi r\\times r', 870, 280, 34);
+      g.step(); g.X('S=\\pi r^{2}', 900, 370, 52, RED); g.ring(990, 405, 130, 55);
+      g.step(); g.F('半径 3 cm の円の面積は [[9π cm²]] （約 28.26 cm²）', 140, 580, 28); g.F('直径 10 cm の円の面積は [[25π cm²]]', 140, 640, 28);
+    })
+  ] }; };
+
+  const pyth = () => { day(); const a = 120, b = 200, s = a + b, T = (g, x, y, p, c) => g.poly(c, p.map((v, i) => v + (i % 2 ? y : x)), 2);
+    return { title: '公式の成り立ち 三平方の定理', cover: { c: '#2f9e64', p: 'band' }, pages: [
+    cover('三平方の定理は、なぜ成り立つ？', '中学 3 年'),
+    page(Gr, g => {
+      g.head(1, 'まず、3・4・5 の直角三角形で', '辺の上に正方形をかいてみる'); const u = 40, x = 460, y = 390; // 直角は (x,y)。縦 3、横 4
+      g.poly('ink', [x, y, x, y - 3 * u, x + 4 * u, y], 4, 'poly', 0); rect(g, SKY, x - 3 * u, y - 3 * u, 3 * u, 3 * u); rect(g, GREEN, x, y, 4 * u, 4 * u);
+      g.poly(ORANGE, [x, y - 3 * u, x + 4 * u, y, x + 4 * u + 3 * u, y - 4 * u, x + 3 * u, y - 7 * u], 2.5);
+      for (let i = 1; i < 3; i++) { line(g, SKY, x - i * u, y - 3 * u, x - i * u, y, 1.5); line(g, SKY, x - 3 * u, y - i * u, x, y - i * u, 1.5); } for (let i = 1; i < 4; i++) { line(g, GREEN, x + i * u, y, x + i * u, y + 4 * u, 1.5); line(g, GREEN, x, y + i * u, x + 4 * u, y + i * u, 1.5); }
+      g.step(); g.F('小さい正方形 [[9]] ます', 880, 190, 30); g.F('中の正方形 [[16]] ます', 880, 260, 30); g.F('大きい正方形 [[25]] ます', 880, 330, 30);
+      g.step(); g.X('9+16=25', 900, 420, 46, RED); g.T('どんな直角三角形でも\nこうなるのかな？', 880, 520, 30, { b: true });
+    }),
+    page(Pl, g => {
+      g.head(2, '同じ大きさの正方形を、2 通りに分ける', '1 辺は a＋b。中の直角三角形 4 枚は同じもの'); const y = 170, L = 90, R = 560;
+      rect(g, 'ink', L, y, s, s, 0, 3); [[0, 0, a, 0, 0, b], [a, 0, s, 0, s, a], [s, a, s, s, b, s], [b, s, 0, s, 0, b]].forEach(p => T(g, L, y, p, SKY)); g.X('c^{2}', L + 135, y + 130, 44, RED); g.T('a', L + 52, y - 36, 28, { b: true }); g.T('b', L + 212, y - 36, 28, { b: true }); g.T('b', L - 34, y + 84, 28, { b: true }); g.T('a', L - 34, y + 246, 28, { b: true });
+      g.step(); g.arrow('ink', 4, [[440, 330], [485, 322], [530, 330]]); g.T('三角形を\n動かすだけ', 424, 350, 19, { c: GRAY });
+      rect(g, 'ink', R, y, s, s, 0, 3); [[a, 0, s, 0, s, a], [a, 0, a, a, s, a], [0, a, a, a, a, s], [0, a, 0, s, a, s]].forEach(p => T(g, R, y, p, SKY)); rect(g, ORANGE, R, y, a, a); rect(g, GREEN, R + a, y + a, b, b); g.X('a^{2}', R + 38, y + 36, 36, RED); g.X('b^{2}', R + a + 72, y + a + 70, 40, RED);
+      g.step(); g.T('どちらも、全体から\n三角形 4 枚を引いた残り。', 920, 190, 23); g.T('だから面積は等しい', 920, 284, 28, { b: true });
+      g.step(); g.X('a^{2}+b^{2}=c^{2}', 910, 370, 44, RED); g.T('c は直角の向かいの辺(斜辺)', 920, 450, 20, { c: GRAY });
+    }),
+    page(Gr, g => {
+      g.head(3, '式でも確かめて、使ってみる'); g.T('左の図の面積を 2 通りで表すと', 60, 130, 28); g.X('(a+b)^{2}=c^{2}+4\\times\\frac{1}{2}ab', 80, 190, 36);
+      g.step(); g.X('a^{2}+2ab+b^{2}=c^{2}+2ab', 80, 300, 36); g.step(); g.T('両方から 2ab を引くと', 80, 376, 24, { c: GRAY }); g.X('a^{2}+b^{2}=c^{2}', 80, 420, 44, RED);
+      g.step(); g.T('練習', 760, 130, 32, { b: true, c: BLUE }); g.F('直角をはさむ辺が 5 と 12 のとき\n', 760, 190, 26); g.F('斜辺は [[13]]', 760, 240, 30); g.F('斜辺が 10、1 辺が 6 のとき', 760, 340, 26); g.F('残りの辺は [[8]]', 760, 390, 30); g.F('1 辺が 1 の正方形の対角線は [[√2]]', 760, 500, 26);
+    }, true)
+  ] }; };
+
+  const gauss = () => { day(); return { title: '公式の成り立ち 1 から n までの和', cover: { c: '#ef7f1a', p: 'wave' }, pages: [
+    cover('1＋2＋3＋…＋n は？', '高校 数学 B(数列)'),
+    page(Pl, g => {
+      g.head(1, '1 から 100 までたすと、いくつ？', '1 つずつたさずに求めたい'); g.X('S=1+2+3+\\cdots+99+100', 120, 150, 40);
+      g.step(); g.T('逆の順に、もう 1 回書く', 120, 232, 24, { c: GRAY }); g.X('S=100+99+98+\\cdots+2+1', 120, 280, 40);
+      g.step(); g.T('上と下をたてにたすと', 120, 372, 24, { c: GRAY }); g.X('2S=101+101+101+\\cdots+101+101', 120, 420, 40, BLUE);
+      g.step(); g.F('101 は [[100]] 個ある', 120, 520, 30); g.X('2S=101\\times 100', 120, 580, 36); g.step(); g.X('S=5050', 620, 572, 50, RED);
+    }),
+    page(Gr, g => {
+      g.head(2, '図で見ると', '階段を 2 つ組み合わせると長方形'); const u = 72, x = 120, y = 180, n = 5;
+      for (let r = 0; r < n; r++) for (let c = 0; c <= r; c++) rect(g, SKY, x + c * u, y + r * u, u, u);
+      g.T('1＋2＋3＋4＋5', x, y + n * u + 16, 28, { b: true, c: BLUE });
+      g.step(); for (let r = 0; r < n; r++) for (let c = r + 1; c <= n; c++) rect(g, ORANGE, x + c * u, y + r * u, u, u); g.T('同じ階段をひっくり返す', x, y + n * u + 60, 24, { c: ORANGE });
+      g.step(); g.F('縦は [[n]] 、横は [[n＋1]]', 640, 190, 32, { b: true }); g.T('(この図では 5 と 6)', 640, 244, 20, { c: GRAY });
+      g.step(); g.T('階段 1 つは、長方形の半分', 640, 300, 28); g.X('1+2+\\cdots+n=\\frac{n(n+1)}{2}', 650, 370, 40, RED);
+    }),
+    page(Gr, g => {
+      g.head(3, '等差数列の和にも使える', '「最初＋最後」がいつも同じ'); g.T('初項 a、末項 l、項の数 n の等差数列なら', 80, 140, 28); g.X('S_n=\\frac{n(a+l)}{2}', 100, 210, 48, RED);
+      g.T('台形の面積「(上底＋下底)×高さ÷2」と同じ形', 80, 340, 24, { c: GRAY });
+      g.step(); g.T('練習', 80, 420, 32, { b: true, c: BLUE }); g.F('1＋2＋…＋20 ＝ [[210]]', 80, 480, 30); g.F('2＋4＋6＋…＋50 ＝ [[650]]', 80, 540, 30); g.F('1＋3＋5＋…（n 個） ＝ [[n²]]', 80, 600, 30);
+    }, true)
+  ] }; };
+
+  const quad = () => { day(); return { title: '公式の成り立ち 解の公式', cover: { c: '#7a55c7', p: 'band' }, pages: [
+    cover('解の公式は、どこから来た？', '中学 3 年'),
+    page(Gr, g => {
+      g.head(1, '正方形を完成させる(平方完成)', 'x²＋6x＝16 を図で解く'); const x = 90, y = 160, X = 170, h = 66;
+      rect(g, SKY, x, y, X, X); rect(g, GREEN, x + X, y, h, X); rect(g, GREEN, x, y + X, X, h); g.X('x^{2}', x + 60, y + 60, 38); g.X('3x', x + X + 12, y + 70, 28); g.X('3x', x + 64, y + X + 16, 28);
+      g.T('6x を半分に分けて、2 辺にはる', 60, 440, 24); g.T('x', x + 76, y - 36, 26, { b: true }); g.T('3', x + X + 24, y - 36, 26, { b: true });
+      g.step(); rect(g, ORANGE, x + X, y + X, h, h); g.X('9', x + X + 22, y + X + 14, 30); g.F('角に [[3×3＝9]] をたすと、正方形', 60, 490, 26);
+      g.step(); g.X('x^{2}+6x+9=16+9', 520, 180, 40); g.T('両辺に同じ 9 をたす', 520, 248, 20, { c: GRAY });
+      g.step(); g.X('(x+3)^{2}=25', 520, 300, 40); g.step(); g.X('x+3=\\pm 5', 520, 400, 40); g.step(); g.X('x=2,\\ -8', 520, 500, 46, RED); g.T('図の長さは正の 2。式では −8 も解になる。', 520, 590, 22, { c: GRAY });
+    }),
+    page(Pl, g => {
+      g.head(2, '同じことを、文字でやる', 'ax²＋bx＋c＝0 (a は 0 でない)');
+      [['a でわって、定数を右へ', 'x^{2}+\\frac{b}{a}x=-\\frac{c}{a}'], ['x の係数の半分の 2 乗を、両辺にたす', 'x^{2}+\\frac{b}{a}x+\\left(\\frac{b}{2a}\\right)^{2}=\\left(\\frac{b}{2a}\\right)^{2}-\\frac{c}{a}'], ['左は正方形、右は通分', '\\left(x+\\frac{b}{2a}\\right)^{2}=\\frac{b^{2}-4ac}{4a^{2}}'], ['平方根をとる', 'x+\\frac{b}{2a}=\\pm\\frac{\\sqrt{b^{2}-4ac}}{2a}']].forEach(([t, f], i) => { if (i) g.step(); const y = 124 + i * 120; g.T(t, 60, y + 24, 22, { c: GRAY, w: 440 }); g.X(f, 520, y, 32); });
+      g.step(); g.X('x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}', 520, 608, 36, RED); g.T('解の公式', 60, 630, 34, { b: true, c: RED });
+    }),
+    page(Gr, g => {
+      g.head(3, '使ってみる'); g.X('x^{2}+3x-1=0', 80, 150, 44); g.F('a＝[[1]]　b＝[[3]]　c＝[[−1]]', 80, 250, 32);
+      g.step(); g.X('x=\\frac{-3\\pm\\sqrt{9+4}}{2}', 80, 340, 40); g.step(); g.X('x=\\frac{-3\\pm\\sqrt{13}}{2}', 80, 470, 44, RED);
+      g.step(); g.T('根号の中 b²−4ac を見ると', 700, 180, 28, { b: true }); g.F('正なら解は [[2 つ]]', 700, 250, 30); g.F('0 なら解は [[1 つ]]', 700, 310, 30); g.F('負なら実数の解は [[ない]]', 700, 370, 30);
+    }, true)
+  ] }; };
+
+  const motion = () => { day(); const O = [110, 560], axes = g => { g.arrow('ink', 3, [[O[0], O[1]], [620, O[1]]]); g.arrow('ink', 3, [[O[0], O[1]], [O[0], 130]]); g.T('時間 t', 560, 576, 24, { b: true }); g.T('速さ v', 40, 118, 24, { b: true }); };
+    const t = 420, v0 = 110, v = 350; // 画面の長さ
+    return { title: '公式の成り立ち 等加速度運動の距離', cover: { c: '#d9434b', p: 'wave' }, pages: [
+    cover('x＝v₀t＋½at² は、なぜ？', '高校 物理基礎'),
+    page(Gr, g => {
+      g.head(1, '速さが一定なら', '距離＝速さ × 時間'); axes(g); rect(g, SKY, O[0], O[1] - 220, t, 220); g.T('v', 74, 326, 30, { b: true }); g.T('t', O[0] + t - 8, 576, 30, { b: true });
+      g.step(); g.F('長方形の面積は、縦 [[v]] × 横 [[t]]', 700, 200, 30); g.step(); g.T('v-t グラフの下の面積が\n進んだ距離', 700, 290, 34, { b: true, c: RED }); g.X('x=vt', 720, 420, 52, RED);
+    }),
+    page(Gr, g => {
+      g.head(2, '速くなっていくときは？', '短い時間に区切ると、長方形に近づく'); axes(g); const n = 8; for (let i = 0; i < n; i++) { const h = v0 + (v - v0) * i / n; rect(g, SKY, O[0] + t * i / n, O[1] - h, t / n, h, 1, 1.5); } line(g, RED, O[0], O[1] - v0, O[0] + t, O[1] - v, 5);
+      g.T('v₀', 66, O[1] - v0 - 16, 30, { b: true }); g.T('t', O[0] + t - 8, 576, 30, { b: true }); g.T('v＝v₀＋at', 440, 150, 28, { b: true, c: RED });
+      g.step(); g.T('区切りを細かくするほど、\nすき間の三角形は小さくなる', 700, 200, 28); g.step(); g.T('つまり、速さが変わっても', 700, 340, 28); g.F('距離は、グラフの下の [[面積]]', 700, 400, 32, { b: true });
+    }),
+    page(Gr, g => {
+      g.head(3, '面積を 2 つに分ける', '長方形＋三角形'); axes(g); rect(g, SKY, O[0], O[1] - v0, t, v0); g.poly(ORANGE, [O[0], O[1] - v0, O[0] + t, O[1] - v0, O[0] + t, O[1] - v], 2.5); line(g, RED, O[0], O[1] - v0, O[0] + t, O[1] - v, 5);
+      g.T('v₀', 66, O[1] - v0 - 16, 30, { b: true }); g.T('t', O[0] + t - 8, 576, 30, { b: true }); g.T('at', O[0] + t + 14, O[1] - (v + v0) / 2 - 18, 30, { b: true, c: ORANGE }); g.T('v₀t', 290, O[1] - 74, 34, { b: true });
+      g.step(); g.F('下の長方形： [[v₀t]]', 700, 180, 32); g.step(); g.F('上の三角形： 底辺 t、高さ [[at]]', 700, 250, 28); g.X('\\frac{1}{2}\\times t\\times at=\\frac{1}{2}at^{2}', 710, 310, 34);
+      g.step(); g.T('2 つをたして', 700, 440, 28); g.X('x=v_{0}t+\\frac{1}{2}at^{2}', 710, 500, 46, RED);
+    }),
+    page(Pl, g => {
+      g.head(4, 't を消すと、もう 1 つの公式'); g.X('v=v_{0}+at\\ \\Rightarrow\\ t=\\frac{v-v_{0}}{a}', 80, 140, 36); g.step(); g.T('台形の面積(平均の速さ × 時間)に入れる', 80, 260, 24, { c: GRAY }); g.X('x=\\frac{v_{0}+v}{2}\\times\\frac{v-v_{0}}{a}', 80, 310, 36); g.step(); g.X('v^{2}-v_{0}^{2}=2ax', 80, 450, 48, RED);
+      g.step(); g.T('練習', 740, 140, 32, { b: true, c: BLUE }); g.T('初めの速さ 2 m/s、\n加速度 3 m/s²、4 秒間', 740, 200, 28); g.F('速さは [[14 m/s]]', 740, 320, 30); g.F('進んだ距離は [[32 m]]', 740, 380, 30); g.F('確かめ： 14²−2² ＝ 2×3×32 ＝ [[192]]', 740, 460, 24);
+    }, true)
+  ] }; };
+
+  return { geo, quake, meiji, english, circle, pyth, gauss, quad, motion };
 })();
