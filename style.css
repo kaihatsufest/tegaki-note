@@ -5,7 +5,7 @@
 html,body{height:var(--vh,100%);margin:0;overscroll-behavior:none}
 /* iPadOS 26 以降は、画面上端に不透明な固定要素がないと内容にぼかしがかかる。何も描かない帯で防ぐ */
 #topband{position:fixed;top:0;left:0;right:0;height:max(12px,env(safe-area-inset-top));background-color:light-dark(#1f3fd1,#16246e);-webkit-background-clip:text;background-clip:text;pointer-events:none;z-index:2147483647}
-body:has(#ed:not([hidden])){background:var(--desk)}body:has(#ed:not([hidden])) #topband{background-color:light-dark(#ffffff,#23262d)}body:has(#ed.present) #topband{background-color:#0f1114}
+body:has(#ed:not([hidden])){background:var(--desk)}body:has(#ed:not([hidden])) #topband{background-color:light-dark(#ffffff,#23262d)}
 body{background:var(--bg);color:var(--ink);font:500 16px/1.55 var(--f);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #f2b705;outline-offset:2px}
@@ -76,12 +76,11 @@ input[type=text],input[type=search]{width:100%;height:48px;border:1.5px solid va
 .selmenu{position:absolute;display:flex;background:#17181c;border-radius:14px;padding:3px;max-width:calc(100% - 12px);overflow-x:auto;scrollbar-width:none;box-shadow:0 6px 20px #0005}.selmenu .btn{background:none;border:0;color:#fff;padding:0 13px;font-size:14px}.selmenu .btn.red{color:#ff9c9c}
 .txt{position:absolute;transform-origin:0 0;border:0;outline:1.5px dashed #1f3fd1;outline-offset:4px;border-radius:2px;background:none;padding:0;margin:0;resize:none;overflow:hidden;user-select:text;-webkit-user-select:text;display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 /* 授業モード */
-.present{background:#0f1114!important;padding-top:env(safe-area-inset-top)}.present #bar,.present #toolrow,.present #opts,.present #chip{display:none}
-.dock{position:relative;order:3;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;background:#17181c;color:#fff;padding:5px 8px max(5px,env(safe-area-inset-bottom));--panel:#17181c;--act:#fff;--soft:#3d4350}
-.dock .grp{display:flex;align-items:center}.dock .ib{min-width:42px;padding:0 6px}.dock .sw{width:32px}.dock .sw i{width:21px;height:21px}#dPage{font-size:14px;font-weight:700;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+.present{background:#0f1114!important}.present #chip,.slim #toolrow,.slim #opts{display:none}#pnav{display:flex;align-items:center;flex:none}#pnav[hidden]{display:none}#dPage{border:0;background:none;color:inherit;height:44px;white-space:nowrap}
+#dPage{font-size:14px;font-weight:700;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
 .spot{position:absolute;inset:0;background:radial-gradient(circle var(--r) at var(--x) var(--y),#0000 98%,#000000c7 100%);touch-action:none;cursor:move}.spot i{position:absolute;left:calc(var(--x) + var(--r)*.707 - 22px);top:calc(var(--y) + var(--r)*.707 - 22px);width:44px;height:44px;touch-action:none;cursor:nwse-resize}.spot i::after{content:"";position:absolute;inset:12px;background:#fff;border-radius:50%}
 .curt{position:absolute;left:0;right:0;bottom:0;background:#2b3a78}.grip{height:44px;display:grid;place-items:center;background:#1f2c5e;color:#fff;font-size:14px;cursor:ns-resize;touch-action:none}
-.timer{position:absolute;right:14px;top:14px;background:#17181cf2;color:#fff;border-radius:18px;padding:10px 12px;text-align:center;z-index:5;--panel:#33373f;--line:#33373f}#ed:not(.present)>.timer,#ed:not(.present) .timer{top:176px}.timer output{font-size:52px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.timer>div{display:flex;gap:4px;margin-top:4px}.timer .btn{padding:0 10px;font-size:14px}.timer.end{background:#c62222}
+.timer{position:absolute;right:14px;top:14px;background:#17181cf2;color:#fff;border-radius:18px;padding:10px 12px;text-align:center;z-index:5;--panel:#33373f;--line:#33373f}#ed .timer{top:176px}#ed.slim .timer{top:70px}.timer output{font-size:52px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.timer>div{display:flex;gap:4px;margin-top:4px}.timer .btn{padding:0 10px;font-size:14px}.timer.end{background:#c62222}
 .rp{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border-radius:18px;padding:6px 8px;width:min(560px,calc(100% - 20px));box-shadow:0 8px 28px #0006;z-index:5}.rp input{flex:1}
 input[type=range]{accent-color:var(--blue);height:44px;min-width:60px}
 /* 重なる部品 */
@@ -175,3 +174,12 @@ select{height:44px;border:1.5px solid var(--line);border-radius:12px;background:
 .len.sz{background:#e8edff;color:#1f3fd1;box-shadow:0 0 0 1.5px #1f3fd1}
 .pzbox{position:absolute;outline:2.5px solid var(--act);pointer-events:none}.pzbox.live{outline-style:dashed;background:#1f3fd112}.pzbox>b{position:absolute;left:8px;top:8px;background:#17181ccc;color:#fff;border-radius:10px;padding:5px 11px;font-size:14px;font-variant-numeric:tabular-nums}
 .pz{position:absolute;width:52px;height:52px;margin:-26px;pointer-events:auto;touch-action:none}.pz::after{content:"";position:absolute;inset:13px;border-radius:50%;background:var(--act);border:3px solid #fff;box-shadow:0 1px 6px #0006}.pz.r{cursor:ew-resize}.pz.r::after{inset:4px 19px;border-radius:9px}.pz.b{left:50%;cursor:ns-resize}.pz.b::after{inset:19px 4px;border-radius:9px}.pz.c{cursor:nwse-resize}
+
+/* 上下に分かれた分数 */
+.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .12em;font-size:.78em;line-height:1.12;white-space:nowrap}
+.frac i{font-style:normal;padding:0 .18em}
+.frac i+i{border-top:max(1px,.07em) solid currentColor;padding-top:.06em}
+
+/* 計算と清書 */
+.hwp{position:absolute;z-index:6;display:flex;align-items:center;gap:4px;max-width:calc(100% - 12px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:14px;background:var(--panel);box-shadow:0 6px 20px #0004,0 0 0 1px var(--line);white-space:nowrap}.hwp .btn{flex:none}.hwp>span{padding:0 8px;font-weight:700}
+.hwr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;max-width:min(420px,84vw)}.hwr .btn{min-width:44px;font-size:19px}.hwr input{width:5em}.hwt{flex:none}

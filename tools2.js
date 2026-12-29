@@ -9,7 +9,7 @@ Kit.more = (() => {
       L(a, col = INK, lw = 1.4, d) { c.beginPath(); for (let i = 0; i < a.length; i += 2) c.lineTo(a[i], a[i + 1]); c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.setLineDash(d ? [4, 4] : []); c.stroke(); c.setLineDash([]); },
       C(x, y, r, f, s) { c.beginPath(); c.arc(x, y, r, 0, TAU); if (f) { c.fillStyle = f; c.fill(); } if (s) { c.strokeStyle = s; c.lineWidth = 1.2; c.stroke(); } },
       R(x, y, a, b, f, s) { if (f) { c.fillStyle = f; c.fillRect(x, y, a, b); } if (s) { c.strokeStyle = s; c.lineWidth = 1; c.strokeRect(x, y, a, b); } },
-      T(s, x, y, z = 12, col = INK, al = 'center', bold) { c.font = `${bold ? 700 : 400} ${z}px ${Ink.FONT}`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = '#ffffffcc'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); },
+      T(s, x, y, z = 12, col = INK, al = 'center', bold) { c.font = `${bold ? 700 : 400} ${z}px ${Ink.FONT}`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = '#ffffffcc'; Frac.draw(c, s, x, y, 1, 'strokeText'); c.fillStyle = col; Frac.draw(c, s, x, y, 1); },
       A(x, y, u, v, col = INK, lw = 1.6) { const t = Math.atan2(v - y, u - x); q.L([x, y, u - 6 * Math.cos(t), v - 6 * Math.sin(t)], col, lw); c.beginPath(); c.moveTo(u, v); for (const k of [.42, -.42]) c.lineTo(u - 8 * Math.cos(t + k), v - 8 * Math.sin(t + k)); c.fillStyle = col; c.fill(); },
       put: () => cv.toBlob(b => b && Ed.addImages([new File([b], 'zu.png', { type: 'image/png' })]), 'image/png')
     }; cv.setAttribute('role', 'img'); return q;

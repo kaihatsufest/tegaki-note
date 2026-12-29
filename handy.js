@@ -32,7 +32,7 @@ const uiPop = pop, Handy = (() => {
   const save = () => { Ed.saveSet(); shelf(); }, cur = k => S[KEY[k] || k];
   const nameOf = i => i.t === 'act' ? ACT.find(a => a[0] === i.id)?.[2] : i.t === 'kit' ? Kit.T.find(t => t[0] === i.id)?.[2] : i.n;
   function use(i) {
-    if (i.t === 'tool') { if (i.v) Object.assign(cur(i.k), structuredClone(i.v)); Ed.setTool(i.k); if (Ed.present) X.buildDock(); return; }
+    if (i.t === 'tool') { if (i.v) Object.assign(cur(i.k), structuredClone(i.v)); Ed.setTool(i.k); return; }
     if (i.t === 'mat') return Ins.put({ ...Mat.make(i.k, structuredClone(i.o)), ...(i.st ? { st: i.st } : {}), ...(i.c ? { c: i.c } : {}) }); if (i.t === 'els') return Ed.pasteEls(i.els); if (i.t === 'kit') return Kit.open(i.id); ACT.find(a => a[0] === i.id)?.[3]();
   }
   function face(i) {
@@ -107,7 +107,7 @@ const uiPop = pop, Handy = (() => {
   }
   let left = 0, lastId = null;
   function bar(s) { // 選んだものの下に出す小さな帯
-    if (s.els.some(e => e.lk) || Ed.present) return null; const key = s.els[0].id; if (key !== lastId) { lastId = key; left = 0; } const paint = s.paint != null, L = paint ? [h('span', { className: 'ql' }, '図をタップして色をぬる'), ...['#ffb3a7', '#ffd77a', '#bfe8a5', '#9fd8f5', '#c9b8f2', '#f5b5dc', '#ff6b5e', '#3f8fe0', ''].map(c => h('button', { type: 'button', className: 'sw', 'aria-label': c ? '色 ' + c : '色を消す', 'aria-pressed': String(s.paint === c), onclick: () => { s.paint = c; X.place(); } }, h('i', { style: { background: c || 'linear-gradient(135deg,#fff 45%,#d92b2b 45% 55%,#fff 55%)' } }))), chip('終わる', null, () => { s.paint = null; X.place(); })] : chips(s).filter(Boolean);
+    if (s.els.some(e => e.lk)) return null; const key = s.els[0].id; if (key !== lastId) { lastId = key; left = 0; } const paint = s.paint != null, L = paint ? [h('span', { className: 'ql' }, '図をタップして色をぬる'), ...['#ffb3a7', '#ffd77a', '#bfe8a5', '#9fd8f5', '#c9b8f2', '#f5b5dc', '#ff6b5e', '#3f8fe0', ''].map(c => h('button', { type: 'button', className: 'sw', 'aria-label': c ? '色 ' + c : '色を消す', 'aria-pressed': String(s.paint === c), onclick: () => { s.paint = c; X.place(); } }, h('i', { style: { background: c || 'linear-gradient(135deg,#fff 45%,#d92b2b 45% 55%,#fff 55%)' } }))), chip('終わる', null, () => { s.paint = null; X.place(); })] : chips(s).filter(Boolean);
     if (!L.length) return null; const b = h('div', { className: 'qbar', role: 'toolbar', 'aria-label': 'よく変える項目', onscroll: () => { left = b.scrollLeft; } }, L); b.keep = () => { const x = left; b.scrollLeft = x; }; return b;
   }
   function paintAt(s, px, py) { // 地図や図の、タップした所に色をぬる

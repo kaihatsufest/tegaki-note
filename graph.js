@@ -131,7 +131,7 @@ const Graph = (() => {
   function head(c, x1, y1, x2, y2, w, col) { const a = Math.atan2(y2 - y1, x2 - x1), s = 7 + w * 2; c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(x2 - s * Math.cos(a - .45), y2 - s * Math.sin(a - .45)); c.lineTo(x2, y2); c.lineTo(x2 - s * Math.cos(a + .45), y2 - s * Math.sin(a + .45)); c.stroke(); }
   const seg = (c, a, b, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); };
   const mathy = s => /^[a-zA-Z]'?$/.test(s);
-  function name(c, s, x, y, fs, al = 'center') { if (!s) return; c.font = mathy(s) ? `italic ${fs * 1.25}px Georgia,"Times New Roman",serif` : `${fs}px ${Ink.FONT}`; c.textAlign = al; c.textBaseline = 'middle'; c.fillText(s, x, y); }
+  function name(c, s, x, y, fs, al = 'center') { if (!s) return; c.font = mathy(s) ? `italic ${fs * 1.25}px Georgia,"Times New Roman",serif` : `${fs}px ${Ink.FONT}`; c.textAlign = al; c.textBaseline = 'middle'; Frac.draw(c, s, x, y, 1); }
 
   function draw2(c, e, paper) {
     const q = e.q, g = { grid: true, num: true, arrow: true, ox: true, xn: 'x', yn: 'y', ...e.g }, ink = Ink.resolve(g.col || 'ink', paper), P = (u, v) => at(q, u, v), size = Math.hypot(q[2] - q[0], q[3] - q[1]), hgt = Math.hypot(q[6] - q[0], q[7] - q[1]), fs = (g.fs || 1) * Math.max(8, Math.min(16, e.dim === 1 ? size / 28 : (size + hgt) / 46)), one = e.dim === 1;
@@ -151,7 +151,7 @@ const Graph = (() => {
     for (const x of tx) { c.moveTo(...P(X(x), oy - tk * (one ? 1.6 : 1))); c.lineTo(...P(X(x), oy + tk * (one ? 1.6 : 1))); } for (const y of ty) { c.moveTo(...P(ox - tl, Y(y))); c.lineTo(...P(ox + tl, Y(y))); } c.stroke();
     if (g.num) {
       const gap = Math.max(1, Math.ceil(fs * 2.1 / (size * sx / (g.x1 - g.x0)))), gy = Math.max(1, Math.ceil(fs * 1.1 / (hgt * sy / (g.y1 - g.y0)))), halo = Ink.PAPER[paper] || '#fff'; c.lineJoin = 'round';
-      const put = (s, x, y, al) => { c.font = `${fs * .84}px ${Ink.FONT}`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = halo; c.globalAlpha = .8; c.strokeText(s, x, y); c.globalAlpha = 1; c.fillText(s, x, y); };
+      const put = (s, x, y, al) => { c.font = `${fs * .84}px ${Ink.FONT}`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = halo; c.globalAlpha = .8; Frac.draw(c, s, x, y, 1, 'strokeText'); c.globalAlpha = 1; Frac.draw(c, s, x, y, 1); };
       for (const x of tx) { if (Math.round(x / sx) % gap || (Math.abs(x) < 1e-9 && !one)) continue; const t = P(X(x), oy); put(label(x, g.sx), t[0], t[1] + fs * (one ? 1.35 : 1), 'center'); }
       for (const y of ty) { if (Math.round(y / sy) % gy || Math.abs(y) < 1e-9) continue; const t = P(ox, Y(y)); put(label(y, g.sy), t[0] - 6, t[1], 'right'); }
       if (g.ox && !one) { const t = P(ox, oy); name(c, g.on || 'O', t[0] - fs * .8, t[1] + fs * .95, fs * .95); }
@@ -227,7 +227,7 @@ const Graph = (() => {
     ['x', 'y', 'z'].forEach((a, i) => {
       const P3 = t => { const p = O.slice(); p[i] = t; return p; }, E1 = P3(.6), A = pj(P3(-.5)), B = pj(E1); for (let k = 0; k < 16; k++) { const s = [pj(P3(-.5 + 1.1 * k / 16)), pj(P3(-.5 + 1.1 * (k + 1) / 16))]; push(s, () => poly(s, null, ink, 1.6)); }
       items.push([-8, () => { if (Math.hypot(B[0] - A[0], B[1] - A[1]) > 12) head(c, A[0], A[1], B[0], B[1], 1.6, ink); const d = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; c.fillStyle = ink; name(c, String(g[a + 'n'] ?? ''), B[0] + (B[0] - A[0]) / d * fs * 1.1, B[1] + (B[1] - A[1]) / d * fs * 1.1, fs); }]);
-      if (g.num) { const s = stepOf(g['s' + a], g[a + '1'] - g[a + '0']), n0 = Math.hypot(B[0] - A[0], B[1] - A[1]) / ((g[a + '1'] - g[a + '0']) / s), gap = Math.max(1, Math.ceil(fs * 1.5 / Math.max(1, n0))); if (n0 * gap > 4) for (let k = Math.ceil(g[a + '0'] / s - 1e-9); k * s <= g[a + '1'] + 1e-9; k++) if (k && k % gap === 0) { const p = pj(P3(U(k * s, a))); items.push([p[2] - .01, () => { c.fillStyle = ink; c.beginPath(); c.arc(p[0], p[1], 1.7, 0, 7); c.fill(); c.font = `${fs * .78}px ${Ink.FONT}`; c.textAlign = a === 'z' ? 'right' : 'center'; c.textBaseline = 'middle'; c.fillText(label(k * s, g['s' + a]), p[0] - (a === 'z' ? 6 : 0), p[1] + (a === 'z' ? 0 : fs * .95)); }]); } }
+      if (g.num) { const s = stepOf(g['s' + a], g[a + '1'] - g[a + '0']), n0 = Math.hypot(B[0] - A[0], B[1] - A[1]) / ((g[a + '1'] - g[a + '0']) / s), gap = Math.max(1, Math.ceil(fs * 1.5 / Math.max(1, n0))); if (n0 * gap > 4) for (let k = Math.ceil(g[a + '0'] / s - 1e-9); k * s <= g[a + '1'] + 1e-9; k++) if (k && k % gap === 0) { const p = pj(P3(U(k * s, a))); items.push([p[2] - .01, () => { c.fillStyle = ink; c.beginPath(); c.arc(p[0], p[1], 1.7, 0, 7); c.fill(); c.font = `${fs * .78}px ${Ink.FONT}`; c.textAlign = a === 'z' ? 'right' : 'center'; c.textBaseline = 'middle'; Frac.draw(c, label(k * s, g['s' + a]), p[0] - (a === 'z' ? 6 : 0), p[1] + (a === 'z' ? 0 : fs * .95)); }]); } }
     });
     if (g.num) items.push([-7, () => { const p = pj(O); c.fillStyle = ink; name(c, 'O', p[0] - fs * .8, p[1] + fs * .8, fs * .9); }]);
     c.lineJoin = c.lineCap = 'round'; items.sort((a, b) => b[0] - a[0]).forEach(i => i[1]());

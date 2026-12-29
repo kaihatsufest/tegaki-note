@@ -52,7 +52,7 @@ Fml.book('数学', String.raw`
 大理¦グリーンの定理¦\oint_CP\,dx+Q\,dy=\iint_D\left(\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}\right)dx\,dy¦$C$ は領域 $D$ の境界(反時計回り)。
 大理¦ガウスの発散定理¦\iiint_V\nabla\cdot\boldsymbol{A}\,dV=\iint_S\boldsymbol{A}\cdot\boldsymbol{n}\,dS¦$S$ は立体 $V$ の表面、$\boldsymbol{n}$ は外向きの単位法線ベクトル。
 大理¦ストークスの定理¦\iint_S(\nabla\times\boldsymbol{A})\cdot\boldsymbol{n}\,dS=\oint_C\boldsymbol{A}\cdot d\boldsymbol{r}¦$C$ は曲面 $S$ の境界。
-大公¦曲率¦\kappa=\frac{|y''|}{(1+y'^2)^{3/2}}¦曲線 $y=f(x)$ の曲がりぐあい。曲率半径は $\frac{1}{\kappa}$。
+大公¦曲率¦\kappa=\frac{|y''|}{(1+y'^2)^{\frac32}}¦曲線 $y=f(x)$ の曲がりぐあい。曲率半径は $\frac{1}{\kappa}$。
 大公¦フレネ・セレの公式¦\frac{d\boldsymbol{T}}{ds}=\kappa\boldsymbol{N}\\\frac{d\boldsymbol{N}}{ds}=-\kappa\boldsymbol{T}+\tau\boldsymbol{B}\\\frac{d\boldsymbol{B}}{ds}=-\tau\boldsymbol{N}¦$\kappa$ は曲率、$\tau$ は捩率。
 大理¦ガウス・ボンネの定理¦\iint_MK\,dA=2\pi\chi(M)¦境界のないコンパクトな曲面 $M$。$K$ はガウス曲率、$\chi$ はオイラー数。
 # 線形代数
@@ -164,9 +164,9 @@ Fml.book('数学', String.raw`
 大定¦積率母関数¦M(t)=E[e^{tX}],\quad E[X^n]=M^{(n)}(0)¦
 大理¦チェビシェフの不等式¦P(|X-\mu|\ge k\sigma)\le\frac{1}{k^2}¦
 大理¦大数の法則¦\overline{X}_n\to\mu\quad(n\to\infty)¦標本を大きくすると、標本平均は母平均に近づく。
-大理¦中心極限定理¦\frac{\overline{X}-\mu}{\sigma/\sqrt{n}}\to N(0,1)¦もとの分布が正規分布でなくても、$n$ が大きければ標本平均はほぼ正規分布に従う(分散が有限のとき)。
+大理¦中心極限定理¦\frac{\overline{X}-\mu}{\frac{\sigma}{\sqrt{n}}}\to N(0,1)¦もとの分布が正規分布でなくても、$n$ が大きければ標本平均はほぼ正規分布に従う(分散が有限のとき)。
 大公¦不偏分散¦u^2=\frac{1}{n-1}\sum_{i=1}^{n}(X_i-\overline{X})^2¦$E[u^2]=\sigma^2$。
-大公¦t 検定(1 標本)¦t=\frac{\overline{X}-\mu_0}{u/\sqrt{n}}¦自由度 $n-1$ の $t$ 分布に従う(母集団は正規分布)。
+大公¦t 検定(1 標本)¦t=\frac{\overline{X}-\mu_0}{\frac{u}{\sqrt{n}}}¦自由度 $n-1$ の $t$ 分布に従う(母集団は正規分布)。
 大公¦χ²検定(適合度・独立性)¦\chi^2=\sum\frac{(O-E)^2}{E}¦$O$ は観測度数、$E$ は期待度数。$r\times c$ の表の独立性では自由度 $(r-1)(c-1)$。
 大公¦F 検定(等分散)¦F=\frac{u_1^2}{u_2^2}¦自由度 $(n_1-1,n_2-1)$ の $F$ 分布に従う。
 大公¦最小二乗法(回帰直線)¦y=ax+b\\a=\frac{s_{xy}}{s_x^2},\quad b=\bar{y}-a\bar{x}¦
@@ -177,7 +177,7 @@ Fml.book('数学', String.raw`
 大理¦マルコフの不等式¦P(X\ge a)\le\frac{E[X]}{a}¦$X\ge0$, $a>0$ のとき。チェビシェフの不等式はここから導ける。
 大理¦イェンセンの不等式¦f(E[X])\le E[f(X)]¦$f$ が下に凸の関数のとき。上に凸なら不等号の向きが逆になる。
 大公¦分散の加法と共分散¦V(X+Y)=V(X)+V(Y)+2\,\text{Cov}(X,Y)¦$X$, $Y$ が無相関(独立ならば必ず無相関)なら、共分散の項は 0 になる。
-大公¦一元配置分散分析¦S_T=S_A+S_E\\F=\frac{S_A/(k-1)}{S_E/(N-k)}¦$S_A$ は群の間の平方和、$S_E$ は群の中の平方和、$k$ は群の数、$N$ は全体の数。$k$ 個の平均が等しいかどうかを $F$ 分布で調べる。
+大公¦一元配置分散分析¦S_T=S_A+S_E\\F=\frac{\frac{S_A}{k-1}}{\frac{S_E}{N-k}}¦$S_A$ は群の間の平方和、$S_E$ は群の中の平方和、$k$ は群の数、$N$ は全体の数。$k$ 個の平均が等しいかどうかを $F$ 分布で調べる。
 大公¦相関係数の検定¦t=r\sqrt{\frac{n-2}{1-r^2}}¦母相関が 0 かどうかを、自由度 $n-2$ の $t$ 分布で調べる。2 変量正規分布からの標本とみなせるとき。
 大理¦クラメール・ラオの下限¦V(\hat{\theta})\ge\frac{1}{nI(\theta)}\\I(\theta)=E\left[\left(\frac{\partial}{\partial\theta}\log f(X;\theta)\right)^2\right]¦独立な $n$ 個の標本から作る不偏推定量の分散の下限。$I(\theta)$ は 1 個あたりのフィッシャー情報量。
 # 数値計算

@@ -9,3 +9,5 @@ iPhone / iPad では、Safari でアプリのページを開き、「共有」�
 地図、数式の文字、音楽記号の出典とライセンスは `lib/LICENSES.txt` にあります。
 
 教材を作る AI やプログラムから素材をさがす方法は `AI_GUIDE.md`、素材の全件は `catalog.json` にあります。
+
+手書きの文字と計算の読み取りも、端末の中だけで行います。読み取り用のデータ `lib/hw-math.json` と `lib/hw-text.json` は、非営利に限って使えます。

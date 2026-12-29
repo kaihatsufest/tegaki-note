@@ -94,10 +94,35 @@ const Ink = (() => {
     const t = Math.atan2(y - c[i * 2 + 1], x - c[i * 2]), C = Math.cos(t), S = Math.sin(t), q = (u, v) => [x + C * u - S * v, y + S * u + C * v], h = a * .62;
     P.moveTo(...q(a * .55, 0)); P.lineTo(...q(-a * .6, h)); P.lineTo(...q(-a * .35, 0)); P.lineTo(...q(-a * .6, -h)); P.closePath();
   }
+  /* 筆ペン(br が付いた線)。穂先はななめに寝ただ円で、縦の線は太く、横の線は細くなる。
+     点の 3 つ目の値は、小数が穂の開き(0〜.99)、整数がかすれの強さ(0〜9)。どちらも書いているときに決める(editor.js の Brush) */
+  const TIP = [Math.cos(.5), Math.sin(.5)], FLAT = .6, lean = (dx, dy) => { const u = -dy * TIP[0] + dx * TIP[1], v = dy * TIP[1] + dx * TIP[0]; return Math.sqrt(u * u + FLAT * FLAT * v * v); };
+  const rnd = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+  function sash(P, q, R) { // 細かい多角形をつなぐと縁にすじが出るので、 ひと続きの帯を 1 つの輪郭でぬる。急に曲がる所だけ丸でつなぐ
+    const n = q.length / 2; if (n < 2) return; const N = []; for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), x = q[b * 2] - q[a * 2], y = q[b * 2 + 1] - q[a * 2 + 1], l = Math.hypot(x, y) || 1; N.push(x / l, y / l); }
+    const put = (a, b) => { if (b <= a) return; for (let i = a; i <= b; i++) P[i > a ? 'lineTo' : 'moveTo'](q[i * 2] + N[i * 2 + 1] * R[i], q[i * 2 + 1] - N[i * 2] * R[i]); for (let i = b; i >= a; i--) P.lineTo(q[i * 2] - N[i * 2 + 1] * R[i], q[i * 2 + 1] + N[i * 2] * R[i]); P.closePath(); };
+    let from = 0; for (let i = 0; i < n - 1; i++) { const l = Math.hypot(q[i * 2 + 2] - q[i * 2], q[i * 2 + 3] - q[i * 2 + 1]), t = Math.abs(Math.atan2(N[i * 2] * N[i * 2 + 3] - N[i * 2 + 1] * N[i * 2 + 2], N[i * 2] * N[i * 2 + 2] + N[i * 2 + 1] * N[i * 2 + 3])); if (t * Math.max(R[i], R[i + 1]) > l * .95 && t > .02) { put(from, i); for (const k of [i, i + 1]) { P.moveTo(q[k * 2] + R[k], q[k * 2 + 1]); P.arc(q[k * 2], q[k * 2 + 1], R[k], 0, Math.PI * 2); P.closePath(); } from = i + 1; } } put(from, n - 1);
+  }
+  function brushPath(P, e) {
+    const src = thin(e.p, .3), n0 = src.length / 3, a = [], D = []; for (let i = 0; i < n0; i++) { const v = src[i * 3 + 2], d = Math.floor(v + 1e-6); D.push(d); a.push(src[i * 3], src[i * 3 + 1], v - d); }
+    const q = smooth(a), m = q.length / 3, c = [], W = [], L = [0]; for (let i = 0; i < m; i++) { c.push(q[i * 3], q[i * 3 + 1]); W.push(e.w * (.03 + 1.12 * Math.max(0, q[i * 3 + 2]))); if (i) L.push(L[i - 1] + Math.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1])); }
+    const T = L[m - 1], blob = (x, y, r, t) => { if (r < .2) return; const C = Math.cos(t), S = Math.sin(t); for (let k = 0; k <= 22; k++) { const g = k / 22 * Math.PI * 2, u = Math.cos(g) * r, v = Math.sin(g) * r * FLAT; P[k ? 'lineTo' : 'moveTo'](x + u * C - v * S, y + u * S + v * C); } P.closePath(); };
+    if (m < 2 || T < .4) return blob(c[0], c[1], Math.max(e.w * .35, W[m - 1]), .75);
+    { const d0 = Math.min(e.w * .55, T * .4); let k = 0; while (k < m - 1 && L[k] < d0) k++; for (let i = 0; i < k; i++) W[i] = Math.max(W[i], W[k] * (.74 + .26 * L[i] / d0)); } // 起筆: 穂先をおいた所から、すぐ太さが出る
+    const R = [], g = e.w * .32; let lo = 0, hi = 0; for (let i = 0; i < m; i++) { while (L[lo] < L[i] - g) lo++; while (hi < m - 1 && L[hi] < L[i] + g) hi++; const x = c[hi * 2] - c[lo * 2], y = c[hi * 2 + 1] - c[lo * 2 + 1], l = Math.hypot(x, y); R.push(Math.max(.18, W[i] * (l > .01 ? lean(x / l, y / l) : .8))); }
+    blob(c[0], c[1], W[0] * .98, .78); blob(c[m * 2 - 2], c[m * 2 - 1], W[m - 1], .5);
+    /* かすれ: かわいた所だけ、穂を細い毛の束に分けて、毛ごとに途切れさせる */
+    if (!D.some(d => d)) return sash(P, c, R); const dry = []; { let k = 0; for (let i = 0; i < m; i++) { while (k < n0 - 1 && Math.hypot(src[k * 3 + 3] - c[i * 2], src[k * 3 + 4] - c[i * 2 + 1]) < Math.hypot(src[k * 3] - c[i * 2], src[k * 3 + 1] - c[i * 2 + 1])) k++; dry.push(D[k]); } }
+    let i = 0; const seed = (e.ts || 1) % 997; while (i < m) { const d = dry[i] > 0; let j = i; while (j + 1 < m && (dry[j + 1] > 0) === d) j++; const A = Math.max(0, i - 1), B = Math.min(m - 1, j + 1);
+      if (!d) sash(P, c.slice(A * 2, B * 2 + 2), R.slice(A, B + 1));
+      else { const N = Math.max(5, Math.min(15, Math.round(e.w * .9))); for (let h = 0; h < N; h++) { const u = (h + .5) / N * 2 - 1, step = e.w * (1.2 + 3 * rnd(h, seed)); let pt = [], rr = []; const put = () => { if (pt.length > 3) sash(P, pt, rr); pt = []; rr = []; };
+        for (let k = A; k <= B; k++) { const x = c[Math.min(m - 1, k + 1) * 2] - c[Math.max(0, k - 1) * 2], y = c[Math.min(m - 1, k + 1) * 2 + 1] - c[Math.max(0, k - 1) * 2 + 1], l = Math.hypot(x, y) || 1, s = L[k] / step + h * 3.7, f = s - Math.floor(s), no = rnd(h + Math.floor(s) * 17, seed) * (1 - f) + rnd(h + Math.floor(s + 1) * 17, seed) * f, on = no - dry[k] / 9 * (.62 + .22 * Math.abs(u)); if (on < 0 && k > A && k < B) { put(); continue; } pt.push(c[k * 2] - y / l * R[k] * u, c[k * 2 + 1] + x / l * R[k] * u); rr.push(Math.max(.12, R[k] / N * Math.min(1.35, .5 + on * 5))); } put(); } }
+      i = j + 1; }
+  }
   function strokePath(e) {
     let P = paths.get(e);
     if (P) return P;
-    P = new Path2D();
+    P = new Path2D(); if (e.br) { brushPath(P, e); paths.set(e, P); return P; }
     const p = thin(e.p, e.k === 'hl' ? Math.max(1.5, e.w * .22) : e.k === 'ball' ? .5 : .3), q = smooth(p), m = q.length / 3, c = [], R = [], L = [0];
     let total = 0;
     for (let i = 0; i < m; i++) { c.push(q[i * 3], q[i * 3 + 1]); if (i) L.push(total += Math.hypot(q[i * 3] - q[i * 3 - 3], q[i * 3 + 1] - q[i * 3 - 2])); }
@@ -110,7 +135,7 @@ const Ink = (() => {
         R.push(Math.max(.15, r));
       }
     }
-    ribbon(P, c, R, !e.sq); if (e.ah && total > 4) tipPath(P, c, L, total, e.w);
+    sash(P, c, R); if (!e.sq || m < 2) for (const k of [0, m - 1]) { P.moveTo(c[k * 2] + R[k], c[k * 2 + 1]); P.arc(c[k * 2], c[k * 2 + 1], R[k], 0, Math.PI * 2); P.closePath(); } if (e.ah && total > 4) tipPath(P, c, L, total, e.w);
     paths.set(e, P);
     return P;
   }
@@ -155,7 +180,8 @@ const Ink = (() => {
   }
   async function fontReady(e) { const o = e.t === 't' && fontCss(e.ff); if (!o) return; await o.p; try { await document.fonts.load(fontOf(e), e.s || 'あ'); } catch { /* 端末の書体で代用 */ } lay.delete(e); boxes.delete(e); }
   function wantFont(e) { const o = fontCss(e.ff); if (!o || waiting.has(e) || (o.ok && document.fonts.check(fontOf(e), e.s))) return; waiting.add(e); fontReady(e).then(() => onFont(e)); }
-  const measure = (s, fs, b) => { mc.font = `${b ? 700 : 400} ${fs}px ${FONT}`; return mc.measureText(s).width; };
+  const toks = s => s.match(s.includes('⁄') ? /[!-ɏͰ-Ͽ⁄√−₀-ₙ′±]+(?: ± [!-ɏͰ-Ͽ⁄√₀-ₙ]+)?|[\s\S]/gu : /[\u0021-\u024f]+|[\s\S]/gu); // ⁄ の付いた分数は途中で折り返さない
+  const measure = (s, fs, b) => { mc.font = `${b ? 700 : 400} ${fs}px ${FONT}`; return Frac.width(mc, s); };
   const fontOf = e => `${e.b ? 700 : 400} ${e.fs}px ${fam(e.ff)[2]}`;
   /* 文中の [[言葉]] は穴うめ。言葉ごとに位置を覚えて、テープを重ねて描く */
   function layoutGaps(e) {
@@ -164,7 +190,7 @@ const Ink = (() => {
     const nl = () => { lines.push(''); x = 0; }, put = (t, w, g) => { const l = lines.length - 1, o = runs[runs.length - 1]; lines[l] += t; if (o && o.l === l && o.g === g && o.x + o.w === x) { o.s += t; o.w += w; } else runs.push({ l, g, x, w, s: t }); x += w; };
     seg.forEach((str, i) => {
       const gap = i % 2; if (gap) n++; mc.font = fontOf(gap ? { ...e, b: true } : e); if (gap && x) x += pad;
-      str.split('\n').forEach((para, k) => { if (k) nl(); for (const tok of para.match(/[\u0021-\u024f]+|[\s\S]/gu) || []) for (const t of mc.measureText(tok).width > e.w ? tok : [tok]) { const w = mc.measureText(t).width; if (x + w > e.w && x && !(NOHEAD.test(t) && x <= e.w + 1)) nl(); put(t, w, gap ? n : -1); } }); if (gap) x += pad;
+      str.split('\n').forEach((para, k) => { if (k) nl(); for (const tok of toks(para) || []) for (const t of Frac.width(mc, tok) > e.w && !tok.includes('⁄') ? tok : [tok]) { const w = Frac.width(mc, t); if (x + w > e.w && x && !(NOHEAD.test(t) && x <= e.w + 1)) nl(); put(t, w, gap ? n : -1); } }); if (gap) x += pad;
     });
     return { lines, runs, gaps: n + 1, w: e.w, h: lines.length * e.fs * 1.5 };
   }
@@ -182,12 +208,12 @@ const Ink = (() => {
     const lines = [];
     for (const para of e.s.split('\n')) {
       let cur = '', cw = 0;
-      for (const tok of para.match(/[\u0021-\u024f]+|[\s\S]/gu) || ['']) {
-        const w = mc.measureText(tok).width;
+      for (const tok of toks(para) || ['']) {
+        const w = Frac.width(mc, tok);
         if (cw + w > e.w && cur && !(NOHEAD.test(tok) && cw <= e.w + 1)) {
           lines.push(cur); cur = ''; cw = 0;
         }
-        if (w > e.w && tok.length > 1) { for (const ch of tok) { const k = mc.measureText(ch).width; if (cw + k > e.w && cur) { lines.push(cur); cur = ''; cw = 0; } cur += ch; cw += k; } }
+        if (w > e.w && tok.length > 1 && !tok.includes('⁄')) { for (const ch of tok) { const k = mc.measureText(ch).width; if (cw + k > e.w && cur) { lines.push(cur); cur = ''; cw = 0; } cur += ch; cw += k; } }
         else { cur += tok; cw += w; }
       }
       lines.push(cur);
@@ -268,12 +294,12 @@ const Ink = (() => {
       if (L.runs) {
         const dark = isDark(paper), d = e.fs * .16, bold = fontOf({ ...e, b: true }), base = c.font, col = c.fillStyle, tape = e.tc || (dark ? '#7cc9b0' : '#f29bb0');
         for (const r of L.runs) {
-          const y = (r.l + .5) * e.fs * 1.5; if (r.g < 0) { c.font = base; c.fillStyle = col; c.fillText(r.s, r.x, y); continue; }
+          const y = (r.l + .5) * e.fs * 1.5; if (r.g < 0) { c.font = base; c.fillStyle = col; Frac.draw(c, r.s, r.x, y); continue; }
           const x0 = r.x - d, w = r.w + d * 2, h = e.fs * 1.36, y0 = y - h / 2;
-          if (e.op?.includes(r.g)) { c.font = bold; c.fillStyle = dark ? '#ffe45c' : '#d92b2b'; c.fillText(r.s, r.x, y); c.strokeStyle = tape; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.strokeRect(x0, y0, w, h); c.setLineDash([]); }
+          if (e.op?.includes(r.g)) { c.font = bold; c.fillStyle = dark ? '#ffe45c' : '#d92b2b'; Frac.draw(c, r.s, r.x, y); c.strokeStyle = tape; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.strokeRect(x0, y0, w, h); c.setLineDash([]); }
           else { c.save(); c.fillStyle = tape; c.beginPath(); c.rect(x0, y0, w, h); c.fill(); c.clip(); c.strokeStyle = '#ffffff59'; c.lineWidth = 5; c.beginPath(); for (let x = -h; x < w + h; x += 15) { c.moveTo(x0 + x, y0 + h); c.lineTo(x0 + x + h, y0); } c.stroke(); c.restore(); }
         }
-      } else L.lines.forEach((s, i) => c.fillText(s, 0, (i + .5) * e.fs * 1.5));
+      } else L.lines.forEach((s, i) => Frac.draw(c, s, 0, (i + .5) * e.fs * 1.5));
       c.restore();
     } else if (e.t === 'p') {
       const [x1, y1, x2, y2] = e.q, len = Math.hypot(x2 - x1, y2 - y1);
@@ -344,7 +370,7 @@ const Ink = (() => {
     const p = e.p, d = [p[0], p[1], p[2]];
     for (let i = 3; i < p.length; i += 3) {
       const n = Math.max(1, Math.ceil(Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]) / 2.5));
-      for (let k = 1; k <= n; k++) d.push(p[i - 3] + (p[i] - p[i - 3]) * k / n, p[i - 2] + (p[i + 1] - p[i - 2]) * k / n, p[i - 1] + (p[i + 2] - p[i - 1]) * k / n);
+      for (let k = 1; k <= n; k++) d.push(p[i - 3] + (p[i] - p[i - 3]) * k / n, p[i - 2] + (p[i + 1] - p[i - 2]) * k / n, e.br ? p[k * 2 < n ? i - 1 : i + 2] : p[i - 1] + (p[i + 2] - p[i - 1]) * k / n);
     }
     const out = []; let cur = [];
     const R = r + e.w * .25;

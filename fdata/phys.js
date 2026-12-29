@@ -65,9 +65,9 @@ Fml.book('物理', String.raw`
 大公¦熱力学の基本式¦dU=T\,dS-p\,dV\\dG=-S\,dT+V\,dp¦粒子の数が変わらないとき。
 大公¦マクスウェルの関係式¦\left(\frac{\partial S}{\partial V}\right)_T=\left(\frac{\partial p}{\partial T}\right)_V\\\left(\frac{\partial S}{\partial p}\right)_T=-\left(\frac{\partial V}{\partial T}\right)_p¦
 大公¦ファンデルワールスの状態方程式¦\left(p+\frac{an^2}{V^2}\right)(V-nb)=nRT¦実在気体の近似。$a$ は分子間の引力、$b$ は分子の大きさの補正。
-大公¦ボルツマン分布と分配関数¦P_i=\frac{e^{-E_i/kT}}{Z},\quad Z=\sum_ie^{-E_i/kT}\\F=-kT\ln Z¦
-大公¦マクスウェルの速度分布¦f(v)=4\pi\left(\frac{m}{2\pi kT}\right)^{3/2}v^2e^{-\frac{mv^2}{2kT}}¦
-大公¦フェルミ分布とボース分布¦f(E)=\frac{1}{e^{(E-\mu)/kT}\pm1}¦$+$ がフェルミ粒子(電子など)、$-$ がボース粒子(光子など)。
+大公¦ボルツマン分布と分配関数¦P_i=\frac{e^{-\frac{E_i}{kT}}}{Z},\quad Z=\sum_ie^{-\frac{E_i}{kT}}\\F=-kT\ln Z¦
+大公¦マクスウェルの速度分布¦f(v)=4\pi\left(\frac{m}{2\pi kT}\right)^{\frac32}v^2e^{-\frac{mv^2}{2kT}}¦
+大公¦フェルミ分布とボース分布¦f(E)=\frac{1}{e^{\frac{E-\mu}{kT}}\pm1}¦$+$ がフェルミ粒子(電子など)、$-$ がボース粒子(光子など)。
 大公¦熱伝導(フーリエの法則)¦\vec{q}=-\lambda\nabla T¦
 高公¦潜熱(融解熱・蒸発熱)¦Q=mL¦状態が変わる間は温度が一定。水の融解熱は約 334 J/g、蒸発熱は約 2257 J/g(100℃)。
 大法¦熱力学の第零法則と第三法則¦¦第零法則: A と B、B と C が熱平衡なら、A と C も熱平衡。温度を決められる理由になる。第三法則: 絶対零度に近づくと、完全な結晶のエントロピーは 0 に近づく。
@@ -141,7 +141,7 @@ Fml.book('物理', String.raw`
 大公¦電磁波の速さ¦c=\frac{1}{\sqrt{\varepsilon_0\mu_0}}¦
 大公¦ポインティングベクトル¦\vec{S}=\vec{E}\times\vec{H}¦単位時間に単位面積を通る電磁場のエネルギー。エネルギー密度は $u=\frac12(\varepsilon E^2+\mu H^2)$。
 大公¦電荷の保存(連続の式)¦\frac{\partial\rho}{\partial t}+\nabla\cdot\vec{j}=0¦
-大公¦RC 回路・RL 回路の時定数¦\tau=RC,\quad\tau=\frac{L}{R}\\V_C=V\left(1-e^{-t/\tau}\right)¦下は、充電するコンデンサーの電圧。
+大公¦RC 回路・RL 回路の時定数¦\tau=RC,\quad\tau=\frac{L}{R}\\V_C=V\left(1-e^{-\frac{t}{\tau}}\right)¦下は、充電するコンデンサーの電圧。
 # 原子
 高公¦光子のエネルギーと運動量¦E=h\nu=\frac{hc}{\lambda},\quad p=\frac{h}{\lambda}¦$h\approx6.63\times10^{-34}$ J·s はプランク定数。
 高公¦光電効果¦\frac12mv_{\max}^2=h\nu-W¦$W$ は仕事関数。限界振動数は $\nu_0=\frac{W}{h}$。
@@ -164,7 +164,7 @@ Fml.book('物理', String.raw`
 大例¦おもな慣性モーメント¦\text{細い棒(中心)}:\frac{1}{12}ML^2\\\text{円板}:\frac12MR^2,\quad\text{球}:\frac25MR^2,\quad\text{薄い球殻}:\frac23MR^2¦平行軸の定理: $I=I_G+Mh^2$。
 大公¦コリオリの力¦\vec{F}=-2m\vec{\omega}\times\vec{v}¦角速度 $\vec{\omega}$ で回る座標系。北半球では進む向きの右にそれる。
 大公¦減衰振動¦m\ddot{x}+c\dot{x}+kx=0¦$c^2<4mk$ で減衰振動、$c^2=4mk$ で臨界減衰、$c^2>4mk$ で過減衰。
-大公¦ローレンツ変換¦x'=\gamma(x-vt),\quad t'=\gamma\left(t-\frac{vx}{c^2}\right)\\\gamma=\frac{1}{\sqrt{1-v^2/c^2}}¦
+大公¦ローレンツ変換¦x'=\gamma(x-vt),\quad t'=\gamma\left(t-\frac{vx}{c^2}\right)\\\gamma=\frac{1}{\sqrt{1-\frac{v^2}{c^2}}}¦
 大公¦時間の遅れとローレンツ収縮¦\Delta t=\gamma\Delta\tau,\quad L=\frac{L_0}{\gamma}¦
 大公¦相対論的エネルギー¦E^2=(pc)^2+(mc^2)^2\\E=\gamma mc^2¦
 大公¦アインシュタイン方程式¦G_{\mu\nu}+\Lambda g_{\mu\nu}=\frac{8\pi G}{c^4}T_{\mu\nu}¦一般相対性理論。物質が時空を曲げる。
@@ -175,7 +175,7 @@ Fml.book('物理', String.raw`
 大公¦井戸型ポテンシャル¦E_n=\frac{n^2\pi^2\hbar^2}{2mL^2},\quad\psi_n=\sqrt{\frac2L}\sin\frac{n\pi x}{L}¦幅 $L$ の無限に深い井戸。
 大公¦調和振動子(量子)¦E_n=\left(n+\frac12\right)\hbar\omega¦
 大法¦パウリの排他原理¦¦2 つ以上の電子(フェルミ粒子)は、同じ量子状態に入ることができない。
-大公¦プランクの放射公式¦B(\nu,T)=\frac{2h\nu^3}{c^2}\frac{1}{e^{h\nu/kT}-1}¦
+大公¦プランクの放射公式¦B(\nu,T)=\frac{2h\nu^3}{c^2}\frac{1}{e^{\frac{h\nu}{kT}}-1}¦
 大法¦シュテファン・ボルツマンの法則とウィーンの変位則¦E=\sigma T^4,\quad\lambda_{\max}T\approx2.90\times10^{-3}\ \text{m·K}¦$\sigma\approx5.67\times10^{-8}$ W/(m²·K⁴)。
 大公¦強制振動と共振¦m\ddot{x}+c\dot{x}+kx=F_0\cos\omega t\\A=\frac{F_0}{\sqrt{(k-m\omega^2)^2+(c\omega)^2}}¦減衰が小さいとき、$\omega$ が $\omega_0=\sqrt{\frac{k}{m}}$ に近いところで振幅が大きくなる。
 大公¦クライン・ゴルドン方程式¦\left(\frac{1}{c^2}\frac{\partial^2}{\partial t^2}-\nabla^2+\frac{m^2c^2}{\hbar^2}\right)\psi=0¦スピン 0 の粒子の相対論的な方程式。

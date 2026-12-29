@@ -70,7 +70,7 @@ Fml.book('化学', String.raw`
 大公¦ギブズエネルギーと反応の進む向き¦\Delta G=\Delta H-T\Delta S¦定温・定圧で $\Delta G<0$ なら自発的に進む。
 大公¦平衡定数とギブズエネルギー¦\Delta G^\circ=-RT\ln K¦
 大公¦ファントホッフの式(平衡定数の温度変化)¦\frac{d\ln K}{dT}=\frac{\Delta H^\circ}{RT^2}¦
-大公¦1 次反応・2 次反応¦[\text{A}]=[\text{A}]_0e^{-kt},\quad t_{1/2}=\frac{\ln2}{k}\\\frac{1}{[\text{A}]}=\frac{1}{[\text{A}]_0}+kt¦上が 1 次反応、下が 2 次反応($v=k[\text{A}]^2$)。
+大公¦1 次反応・2 次反応¦[\text{A}]=[\text{A}]_0e^{-kt},\quad t_{\frac12}=\frac{\ln2}{k}\\\frac{1}{[\text{A}]}=\frac{1}{[\text{A}]_0}+kt¦上が 1 次反応、下が 2 次反応($v=k[\text{A}]^2$)。
 大法¦ギブズの相律¦F=C-P+2¦$C$ は成分の数、$P$ は相の数、$F$ は自由度。
 大公¦クラウジウス・クラペイロンの式¦\ln\frac{p_2}{p_1}=-\frac{\Delta H}{R}\left(\frac{1}{T_2}-\frac{1}{T_1}\right)¦蒸気圧と温度の関係。$\Delta H$ は蒸発エンタルピー。
 大法¦ランベルト・ベールの法則¦A=\varepsilon c\ell=-\log_{10}\frac{I}{I_0}¦$A$ は吸光度、$\varepsilon$ はモル吸光係数。
