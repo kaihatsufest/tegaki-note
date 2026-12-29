@@ -98,6 +98,8 @@ const Ins = (() => {
   }
   let grabFn = null; // 「よく使うもの」に登録するときは、選んだものを渡すだけ
   const pickShape = (k, done, n, el) => () => { if (grabFn) { const g = grabFn; done(); return g({ shape: k, n, el }); } Ed.S.shape.s = k; Ed.saveSet(); done(); Ed.setTool('shape'); toast('ドラッグした大きさで描けます。タップでも入ります'); };
+  const shapeEl = k => k[0] === 's' ? solidEl(k.slice(2)) : (p => ({ t: 'h', s: p[2] ? 'curve' : 'poly', c: 'ink', w: 2, q: Mat.place(Mat.unit(k.slice(2)), 0, 0, 160 * (p[3] || 1), 160) }))(Mat.PLANE[k.slice(2)]);
+  const axes = (dim, L) => { const g = { ...BASE[dim] }, r = {}; for (const [k, v] of Object.entries(L)) if (/^[xyz][01]$/.test(k)) { r[k] = v; g[k] = num(v); } else g[k] = v === '0' ? false : v; if (Object.keys(r).length) g.r = r; return g; }; // 目録から作るグラフの軸
   const planeTile = (k, p, done) => tile(p[0], { t: 'h', s: p[2] ? 'curve' : 'poly', unit: Mat.unit(k), c: 'ink', w: 1.8 }, 60 * (p[3] || 1), 60, pickShape('p:' + k, done, p[0], { t: 'h', s: p[2] ? 'curve' : 'poly', c: 'ink', w: 2, q: Mat.place(Mat.unit(k), 0, 0, 60 * (p[3] || 1), 60) }));
   const solidTile = (k, n, done) => { const e = solidEl(k), s = Graph.solid(e); return tile(n, e, s.w * 30, s.h * 30, pickShape('s:' + k, done, n, { ...e, q: boxQ(0, 0, s.w * 30, s.h * 30) })); };
 
@@ -105,7 +107,7 @@ const Ins = (() => {
   const fold = s => String(s).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・]/g, '');
   const illEl = i => Mat.make('ill', { i }), HOW = [['put', 'ページに入れる'], ['set', '設定してから入れる'], ['stamp', '続けて押す']];
   function picker(start, choice) { // choice があるときは、絵を 1 つ選んで返すだけ
-    const S = Ed.S, tabs = choice ? [['イラスト', 'イラスト']] : [['fig', '図形'], ...Mat.GROUPS.map(g => [g, g]), ['mine', '自分の素材']], body = h('div', { className: 'pbody' }), head = h('div', { className: 'phead' }); let cur = start || S.ptab || 'fig', turn = 0, io = null; if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
+    const S = Ed.S, tabs = choice ? [['イラスト', 'イラスト']] : [['fig', '図形'], ...Mat.GROUPS.map(g => [g, g]), ['mine', '自分の素材']], body = h('div', { className: 'pbody' }), head = h('div', { className: 'phead' }); let cur = start || S.ptab || 'fig', turn = 0, io = null, cat = null; if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
     const close = () => s.close(), find = h('input', { type: 'search', placeholder: 'さがす(例: 心臓、ねこ、グラフ、円すい)', 'aria-label': '図や素材をさがす', autocomplete: 'off', oninput: later(() => find.value.trim() ? search(find.value) : show(cur)) });
     const use = it => { // it: {i:絵} か素材
       if (choice) { close(); return choice(it.id); } if (grabFn) { const g = grabFn; close(); return g(it.p ? { k: 'ill', o: { i: it.id }, n: it.n } : { k: it.id, o: it.o, n: it.n }); }
@@ -125,8 +127,8 @@ const Ins = (() => {
       head.replaceChildren(h('div', { className: 'cats' }, seg(cats.map(v => [v, v]), c, fill, 'イラストの分類')), choice ? '' : howBar('イラスト')); body.replaceChildren(g); fill(c);
     }
     async function search(q) {
-      const t = ++turn, w = q.split(/[\s　]+/).map(fold).filter(Boolean); head.replaceChildren(); if (!await needIll(t)) return; const hit = s => { const f = fold(s); return w.every(x => f.includes(x)); }, rank = n => { const f = fold(n); return f === w[0] ? 0 : f.startsWith(w[0]) ? 1 : f.includes(w[0]) ? 2 : 3; };
-      const A = choice ? [] : Mat.list.filter(m => hit(`${m.n} ${m.sub} ${m.g}`)), F = choice ? [] : [...Object.entries(Mat.PLANE).filter(([, p]) => hit(p[0])).map(([k, p]) => planeTile(k, p, close)), ...Object.entries(Graph.SOLIDS).filter(([, [n]]) => hit(n)).map(([k, [n]]) => solidTile(k, n, close))], L = Mat.ills.list.filter(x => hit(x.n + ' ' + x.t)).map((x, i) => [rank(x.n), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), g = h('div', { className: 'mgrid' });
+      const t = ++turn, w = q.split(/[\s　]+/).map(fold).filter(Boolean); head.replaceChildren(); if (!await needIll(t)) return; if (!choice && !cat) { cat = script('catalog.js').then(() => Catalog.load()).catch(() => {}); } await cat; if (t !== turn) return; const hit = s => { const f = fold(s); return w.every(x => f.includes(x)); }, rank = n => { const f = fold(n); return f === w[0] ? 0 : f.startsWith(w[0]) ? 1 : f.includes(w[0]) ? 2 : 3; };
+      const A = choice ? [] : Mat.list.filter(m => hit(`${m.n} ${m.sub} ${m.g} ${cat && typeof Catalog === 'object' ? Catalog.wordsOf(m) : ''}`)), F = choice ? [] : [...Object.entries(Mat.PLANE).filter(([, p]) => hit(p[0])).map(([k, p]) => planeTile(k, p, close)), ...Object.entries(Graph.SOLIDS).filter(([, [n]]) => hit(n)).map(([k, [n]]) => solidTile(k, n, close))], L = Mat.ills.list.filter(x => hit(x.n + ' ' + x.t)).map((x, i) => [rank(x.n), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), g = h('div', { className: 'mgrid' });
       if (!choice) head.replaceChildren(btn(`公式集で「${q.trim()}」をさがす`, () => { close(); Fml.open(q.trim()); }));
       io?.disconnect(); body.scrollTop = body.parentNode.scrollTop = 0; if (!A.length && !F.length && !L.length) return body.replaceChildren(h('p', { className: 'none' }, `「${q.trim()}」は見つかりませんでした。短い言葉や、別の言い方でためしてください。`));
       some(body, F.length || A.length ? [h('h3', {}, '図と素材'), h('div', { className: 'mgrid' }, ...F, ...A.slice(0, 40).map(matTile))] : '', L.length ? [h('h3', {}, `イラスト(${L.length})`), g] : ''); if (L.length) some60(g, L, illTile);
@@ -227,5 +229,5 @@ const Ins = (() => {
   }
   const editable = e => e.s === 'graph' || e.s === 'axes' || !!Shape.kind(e) || (e.s === 'mat' && !!Mat.def(e.k));
   const edit = e => e.s === 'graph' || e.s === 'axes' ? graphSheet(e) : e.s === 'mat' ? matSheet(e, e) : shapeSheet(e);
-  return { fieldOf, resized, grab(fn) { grabFn = fn; picker(); $('.pick h2').textContent = '登録するものを選ぶ'; }, put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl };
+  return { fieldOf, resized, grab(fn) { grabFn = fn; picker(); $('.pick h2').textContent = '登録するものを選ぶ'; }, put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl, shapeEl, axes };
 })();

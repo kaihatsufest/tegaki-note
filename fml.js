@@ -107,5 +107,5 @@ const Fml = (() => {
     };
     bar(); draw();
   }
-  return { open, field, book, figs: figsOf, load, all: ALL, readFig, plain };
+  return { open, field, book, figs: figsOf, load, all: ALL, readFig, plain, el };
 })();

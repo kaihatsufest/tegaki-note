@@ -23,6 +23,7 @@ const Lesson = (() => {
       step(n = sp + 1) { sp = n; }, // ここから先は、授業モードの「次へ」で順に出す
       T: (s, x, y, fs, o = {}) => add({ t: 't', x, y, w: o.w || W - x - 20, fs, c: o.c || 'ink', b: !!o.b, s, ...(o.ff ? { ff: o.ff } : {}) }),
       M(k, o, x, y, z = 1, st) { const e = Mat.make(k, o), [w, h] = Mat.size(e).map(v => v * z); return add({ ...e, ...(st ? { st } : {}), q: [x, y, x + w, y, x + w, y + h, x, y + h] }, 700); },
+      C: (id, o, x, y, w) => add(Catalog.at(id, o, x, y, w), 700), // 目録(catalog.js)の id で置く。先に await Catalog.load()
       I: (i, x, y, s, cap) => g.M('ill', { i, ...(cap ? { cap, cf: 20 } : {}) }, x, y, s / 100),
       tape: (x, y, w, h, c = PINK) => add({ t: 'p', q: [x, y, x + w, y], c, w: h }, 200),
       /* 穴うめの 1 行。文字の幅をその場で測ってテープを合わせる */

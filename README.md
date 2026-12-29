@@ -7,3 +7,5 @@ iPhone / iPad では、Safari でアプリのページを開き、「共有」�
 `lib/` の pdf.js は Apache-2.0、pdf-lib は MIT ライセンスです。
 
 地図、数式の文字、音楽記号の出典とライセンスは `lib/LICENSES.txt` にあります。
+
+教材を作る AI やプログラムから素材をさがす方法は `AI_GUIDE.md`、素材の全件は `catalog.json` にあります。
