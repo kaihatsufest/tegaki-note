@@ -21,7 +21,7 @@ const Lesson = (() => {
     let sp = 0; const els = [], add = (e, d = 500) => { els.push({ id: Ink.uid(), ...e, ts: clock += d, ...(sp ? { sp } : {}) }); return els[els.length - 1]; };
     const g = {
       step(n = sp + 1) { sp = n; }, // ここから先は、授業モードの「次へ」で順に出す
-      T: (s, x, y, fs, o = {}) => add({ t: 't', x, y, w: o.w || W - x - 20, fs, c: o.c || 'ink', b: !!o.b, s, ...(o.ff ? { ff: o.ff } : {}) }),
+      T(s, x, y, fs, o = {}) { const e = { t: 't', x, y, w: o.w || W - x - 20, fs, c: o.c || 'ink', b: !!o.b, s, ...(o.ff ? { ff: o.ff } : {}) }; if (!/\[\[|⁄/.test(s)) e.s = Bun.wrap(s, e.w - 1, Ink.fontOf(e)).join('\n'); return add(e); }, // 長い文は文節の切れ目で行を分けておく
       M(k, o, x, y, z = 1, st) { const e = Mat.make(k, o), [w, h] = Mat.size(e).map(v => v * z); return add({ ...e, ...(st ? { st } : {}), q: [x, y, x + w, y, x + w, y + h, x, y + h] }, 700); },
       C: (id, o, x, y, w) => add(Catalog.at(id, o, x, y, w), 700), // 目録(catalog.js)の id で置く。先に await Catalog.load()
       I: (i, x, y, s, cap) => g.M('ill', { i, ...(cap ? { cap, cf: 20 } : {}) }, x, y, s / 100),

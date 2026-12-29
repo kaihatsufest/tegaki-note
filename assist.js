@@ -34,16 +34,27 @@ const Assist = (() => {
     const fs = Math.max(12, Math.min(120, h * 1.02)), ff = O().ff; Ink.fontCss(ff); const cv = make.c ||= document.createElement('canvas').getContext('2d'); cv.font = `400 ${fs}px ${Ink.fam(ff)[2]}`;
     const el = { id: Ink.uid(), ts: Date.now(), t: 't', x: eq.b[2] + h * .28, y: CY(eq.b), w: Math.ceil(Frac.width(cv, s) * 1.1 + fs * .3), fs: Math.round(fs * 10) / 10, c, b: false, ff, s, nw: 1, hw: { e: eq.ids, src, ...extra } }; return mid(el, CY(eq.b));
   }
-  /* 答えがページからはみ出さないように、まず字を小さくし、それでも入らなければ下の行へ移す。o.left は左へ動かしてよい端 */
+  /* 答えがページからはみ出さないように字を小さくする(筆算と、式と離れた所に動かした答えに使う) */
   const tw = (el, s = el.s) => { const cv = make.c ||= document.createElement('canvas').getContext('2d'); cv.font = `400 ${el.fs}px ${Ink.fam(el.ff)[2]}`; return Frac.width(cv, s); };
   const sized = (el, fs) => { const n = { ...el, fs: Math.round(fs * 10) / 10 }; return mid({ ...n, w: Math.ceil(tw(n) * 1.04 + 4) }, el.y + el.fs * .75); };
-  function fit(p, el, o = {}) {
+  function fit(p, el) {
     const M = 10, fs0 = el.hw?.fs || el.fs, R = p.w - M; let n = sized(el, fs0), t = tw(n), room = R - n.x; if (t <= room) return low(p, n);
     const k = room / t; if (k >= .55 && fs0 * k >= 13 || k >= .8) return low(p, { ...sized(n, fs0 * k * .985), hw: { ...n.hw, fs: fs0 } });
-    if (o.below) { n = sized(n, Math.min(fs0, fs0 * (p.w - M * 2) / t * .985)); t = tw(n); n = { ...n, x: Math.max(M, Math.min(R - t, o.below[0])) }; const top = o.below[1] - Ink.box(n)[1]; n = { ...n, y: n.y + top, hw: { ...n.hw, fs: fs0 } }; if (Ink.box(n)[3] <= p.h - 4) return n; n = sized(el, fs0); }
     n = sized(n, Math.max(9, Math.min(fs0, fs0 * (p.w - M * 2) / tw(n) * .985))); t = tw(n); return low(p, { ...n, x: Math.max(M, R - t), hw: { ...n.hw, fs: fs0 } });
   }
   const low = (p, n) => { const b = Ink.box(n); return b[3] > p.h - 4 ? { ...n, y: n.y - (b[3] - p.h + 4) } : b[1] < 2 ? { ...n, y: n.y + 2 - b[1] } : n; };
+  /* 式と答えを 1 行に収める。はみ出すときは、書いた式ごと左へずらす。左にも余りがなければ、式と答えを同じ割合で小さくする。
+     返すのは、動かした後のページの全部の要素と、答え */
+  function settle(p, el, me, L) {
+    const M = 12, R = p.w - M, fs0 = el.hw?.fs || el.fs, n = sized(el, fs0), t = n.w + 4, yc = CY(me.b), put = (els, a) => ({ el: a, els: els.some(e => e.id === a.id) ? els.map(e => e.id === a.id ? a : e) : [...els, a] });
+    if (n.x + t <= R) { const a = low(p, n); return put(p.els, a); } if (Math.abs(CY(Ink.box(n)) - yc) > n.fs * 1.2 || n.x < me.b[0]) return put(p.els, fit(p, el));
+    const h = Math.max(L.h, W(me.b) * .8), G = new Set([...L.els.map(e => e.id), ...me.ids]); let b = uni([me.b, L.b]); const T = Math.min(b[1], yc - h * .5), B = Math.max(b[3], yc + h * .5), row = e => { const q = Ink.box(e); return Math.min(q[3], B) - Math.max(q[1], T) > Math.min(q[3] - q[1], B - T) * .5; };
+    for (let go = true; go;) { go = false; for (const e of p.els) { if (G.has(e.id) || e.id === el.id || !(ink(e) || e.hw) || !row(e)) continue; const q = Ink.box(e); if (q[2] > b[0] - h * 2.5 && q[0] < b[2] && q[0] < me.b[2]) { G.add(e.id); b = uni([b, q]); go = true; } } } // 同じ行に続けて書いた字は一緒に動かす
+    let stop = Math.min(M, b[0]); for (const e of p.els) { if (G.has(e.id) || e.id === el.id || e.k === 'hl' || !row(e)) continue; const q = Ink.box(e); if (q[2] <= b[0] + 2) stop = Math.max(stop, q[2] + h * .4); }
+    const dx = Math.max(0, Math.min(n.x + t - R, b[0] - stop)), left = b[0] - dx, k = Math.min(1, (R - left) / (n.x + t - b[0])); if (k < .3) return put(p.els, fit(p, el));
+    const m = [k, 0, 0, k, left - b[0] * k, yc * (1 - k)], a = low(p, mid(k < 1 ? { ...sized(n, n.fs * k * .99), x: left + (n.x - b[0]) * k, hw: { ...n.hw, fs: fs0 * k } } : { ...n, x: n.x - dx }, yc + (CY(Ink.box(n)) - yc) * k));
+    return put(p.els.map(e => G.has(e.id) ? Ink.xform(e, m) : e), a);
+  }
   const text = a => (a.ap ? '≒ ' : '') + a.s;
   function pickAns(list, k) { return list.find(a => a.k === k) || list[0]; }
   async function calc(p, eq, old, quiet) {
@@ -54,9 +65,10 @@ const Assist = (() => {
     if (r.list.length < 2 && !(left.length === 0 && V.size) || r.score < -1.9) return old && drop(p, old); let A = r.val.list; if (!A.length) return;
     if (left.length) { const a = flat(r.row).replace(/\\times/g, '×'), b = A[0].s.replace(/[\s−]/g, m => m === '−' ? '-' : ''); if (norm(a) === norm(b) || r.list.length < 3) return old && hold(p, old); }
     const a = pickAns(A, old?.hw.k), src = sid(L.els), c = me.els ? me.els[1].c : old?.c || 'ink';
-    if (old) { if (old.s === text(a) && old.hw.src === src) return; const el = make(me, text(a), (old.hw.fs || old.fs) / 1.02, old.c, src, { k: old.hw.k, fx }), nw = fit(p, mid({ ...el, id: old.id, x: old.x, ff: old.ff, ts: old.ts }, old.y + old.fs * .75)); p.els = p.els.map(e => e.id === old.id ? nw : e); X.refresh(p, Ink.boxAll([old, nw])); X.touch(p); info.set(nw.id, { r, A, eq: me, L }); return nw; }
-    let el = make(me, text(a), L.h, c, src, {}); el = fit(p, el, { below: [me.b[0], Math.max(me.b[3], L.b[3]) + L.h * .25] }); X.add(p, el); info.set(el.id, { r, A, eq: me, L }); ansPill(p, el); return el;
+    if (old) { if (old.s === text(a) && old.hw.src === src) return; const el = make(me, text(a), (old.hw.fs || old.fs) / 1.02, old.c, src, { k: old.hw.k, fx }), z = settle(p, mid({ ...el, id: old.id, x: old.x, ff: old.ff, ts: old.ts }, old.y + old.fs * .75), me, L), nw = z.el, mv = z.els.filter((e, i) => e !== p.els[i]); const was = Ink.boxAll([old, ...p.els.filter(e => mv.some(q => q.id === e.id))]); p.els = z.els; X.refresh(p, Ink.join(was, Ink.boxAll(mv))); X.touch(p); info.set(nw.id, { r, A, eq: me, L }); return nw; }
+    let el = make(me, text(a), L.h, c, src, {}); el = lay1(p, el, me, L); info.set(el.id, { r, A, eq: me, L }); ansPill(p, el); return el;
   }
+  const lay1 = (p, el, me, L) => { const z = settle(p, el, me, L), was = p.els, mv = z.els.filter((e, i) => e !== was[i]); X.setEls(p, z.els, Ink.boxAll([...mv, ...was.filter(e => mv.some(q => q.id === e.id))])); return z.el; }; // 式の移動と答えは、1 回の「元に戻す」で戻る
   function hold(p, el) { if (el.s === '?') return; const n = { ...el, s: '?', w: Math.max(el.w, el.fs * 1.5), hw: { ...el.hw, src: '' } }; p.els = p.els.map(e => e.id === el.id ? n : e); X.refresh(p, Ink.boxAll([el, n])); X.touch(p); } // 文字の値を書き直している間は、答えの場所を残しておく
   const norm = s => s.replace(/[\s×()⁄\/^·.]|\\frac/g, '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).replace(/\\sqrt/g, '√').split('').sort().join('');
   const info = new Map();
@@ -81,7 +93,7 @@ const Assist = (() => {
   const swap = (p, el, f) => { const e = p.els.find(x => x.id === el.id); if (!e) return; const b = Ink.box(e); const n = f(e); X.setEls(p, p.els.map(x => x.id === e.id ? n : x), Ink.boxAll([e, n])); return n; };
   function ansPill(p, el) {
     const I = info.get(el.id); if (!I) return; const K = { x: 'そのまま', d: '小数', m: '帯分数' }, nm = a => a.k === 'x' && a.s.includes('⁄') ? '分数' : a.k === 'x' && a.s.includes('√') ? '√のまま' : a.k === 'x' && a.s.includes('π') ? 'πのまま' : K[a.k], kids = [], cur = p.els.find(e => e.id === el.id) || el;
-    if (I.r) kids.push(h('span', { className: 'ql' }, ...Frac.html(plain(I.r.row)))); if (I.A.length > 1) for (const a of I.A) kids.push(h('button', { type: 'button', className: 'btn', 'aria-pressed': String(text(a) === cur.s), onclick: () => { const cv = make.c, n = swap(p, cur, e => { cv.font = `400 ${e.fs}px ${Ink.fam(e.ff)[2]}`; return fit(p, { ...e, s: text(a), hw: { ...e.hw, k: a.k } }); }); if (n) ansPill(p, n); } }, nm(a)));
+    if (I.r) kids.push(h('span', { className: 'ql' }, ...Frac.html(plain(I.r.row)))); if (I.A.length > 1) for (const a of I.A) kids.push(h('button', { type: 'button', className: 'btn', 'aria-pressed': String(text(a) === cur.s), onclick: () => { const e = p.els.find(x => x.id === cur.id); if (!e) return; const q = { ...e, s: text(a), hw: { ...e.hw, k: a.k } }, all = eqs(p), me = !e.hw.col && all.find(x => x.ids.join() === e.hw.e.join()), L = me && side(p, me, -1, all), n = L?.els.length ? lay1(p, q, me, L) : swap(p, cur, () => fit(p, q)); if (n) ansPill(p, n); } }, nm(a)));
     if (I.r) kids.push(btn('読み取りを直す', () => fixPop(p, I.r, I.eq, cur))); kids.push(btn('答えを消す', () => { X.setEls(p, p.els.filter(e => e.id !== el.id), Ink.box(cur)); hide(); }, 'red')); pill(p, Ink.box(cur), kids);
   }
   const SHOW = { '\\times': '×', '\\div': '÷', '\\sqrt': '√', '\\pi': 'π', '-': '−', '\\%': '%', '\\theta': 'θ', '\\le': '≦', '\\ge': '≧', '\\ne': '≠', '\\pm': '±', '\\rightarrow': '→', '\\infty': '∞' }, sh = c => SHOW[c] || c;
@@ -90,7 +102,7 @@ const Assist = (() => {
     clearTimeout(bt); const L = side(p, eq, -1, eqs(p)), row = h('div', { className: 'hwr' }), alt = h('div', { className: 'hwr' }), note = h('p', { className: 'note' }, 'まちがっている字を押してください。');
     r.list.forEach(q => row.append(h('button', { type: 'button', className: 'btn', onclick: e => { row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); note.textContent = '正しい字を選んでください。'; const opt = [...new Set([...q.alt.map(a => a[0]), ...'0123456789+-', '\\times', '\\div', '(', ')', '.', 'x'])]; alt.replaceChildren(...opt.map(c => btn(sh(c), async () => { closePop(); const fx = { ...el?.hw.fx, [q.k.map(i => L.els[i]?.id).join()]: c }; if (el) { const cur = p.els.find(e => e.id === el.id); if (cur) { const n = { ...cur, hw: { ...cur.hw, fx, src: '' } }; p.els = p.els.map(e => e === cur ? n : e); const m = await calc(p, eq, n, true); if (m) ansPill(p, m); } } else { const m = await calc(p, eq, null, true); if (m) { const n = { ...m, hw: { ...m.hw, fx, src: '' } }; p.els = p.els.map(e => e === m ? n : e); const z = await calc(p, eq, n, true); if (z) ansPill(p, z); } else first(p, eq, fx); } }))); } }, sh(q.c)))); pop(box || $('#stage'), row, note, alt);
   }
-  async function first(p, eq, fx) { const t = { id: Ink.uid(), ts: Date.now(), t: 't', x: 0, y: 0, w: 10, fs: 20, c: 'ink', ff: O().ff, s: '', hw: { e: eq.ids, src: '', fx } }; const n = await net('math'), all = eqs(p), me = all.find(q => q.ids.join() === eq.ids.join()) || eq, L = side(p, me, -1, all), r = readCalc(n, L.els, envOf(p, n, all, me), fx); if (!r?.val) return toast('式を計算できませんでした'); const el = fit(p, make(me, text(r.val.list[0]), L.h, me.els[1].c, sid(L.els), { fx }), { below: [me.b[0], Math.max(me.b[3], L.b[3]) + L.h * .25] }); X.add(p, el); info.set(el.id, { r, A: r.val.list, eq: me, L }); ansPill(p, el); }
+  async function first(p, eq, fx) { const t = { id: Ink.uid(), ts: Date.now(), t: 't', x: 0, y: 0, w: 10, fs: 20, c: 'ink', ff: O().ff, s: '', hw: { e: eq.ids, src: '', fx } }; const n = await net('math'), all = eqs(p), me = all.find(q => q.ids.join() === eq.ids.join()) || eq, L = side(p, me, -1, all), r = readCalc(n, L.els, envOf(p, n, all, me), fx); if (!r?.val) return toast('式を計算できませんでした'); const el = lay1(p, make(me, text(r.val.list[0]), L.h, me.els[1].c, sid(L.els), { fx }), me, L); info.set(el.id, { r, A: r.val.list, eq: me, L }); ansPill(p, el); }
 
   /* ---- 書き終えた式への提案: y=… はグラフ、方程式は解 ---- */
   const gstr = r => r.L.map(n => n.t === 'frac' ? `((${gstr(n.a)})/(${gstr(n.b)}))` : n.t === 'sqrt' ? `sqrt(${gstr(n.a)})` : n.t === 'sup' ? `^(${gstr(n.a)})` : n.t === 'fn' ? n.c : ({ '\\times': '*', '\\div': '/', '\\pi': 'pi' }[n.c] || n.c)).join('');

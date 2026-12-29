@@ -287,7 +287,7 @@ const Mat = (() => {
   G = '表・グラフ'; SUB = '表';
   const blank = (r, c) => Array.from({ length: r }, () => Array(c).fill(''));
   const wk = ['月', '火', '水', '木', '金'], now = new Date();
-  function wrap(c, s, w) { const o = []; for (const l of String(s).split('\\n')) { let cur = ''; for (const ch of l) { if (cur && c.measureText(cur + ch).width > w) { o.push(cur); cur = ch; } else cur += ch; } o.push(cur); } return o; }
+  const wrap = (c, s, w) => String(s).split('\\n').flatMap(l => Bun.wrap(l, w, c));
   const cumOf = (n, one, L) => { const o = [2]; for (let i = 0; i < n; i++) o.push(o[i] + (L?.[i] || one)); return o; }; // 表の線の位置。cws、rhs は、指で変えた列の幅と行の高さ
   const tabX = o => cumOf(o.cells[0].length, o.cw || 90, o.cws), tabY = o => cumOf(o.cells.length, o.rh || 34, o.rhs);
   add('table', '表', o => [tabX(o).pop() + 2, tabY(o).pop() + 2], 0, (p, o) => { const X = tabX(o), Y = tabY(o), fs = o.fs || 16; p.c.font = `400 ${fs}px ${Ink.FONT}`; o.cells.forEach((r, i) => r.forEach((s, j) => { const x = X[j], y = Y[i], w = X[j + 1] - x, h = Y[i + 1] - y, hd = (o.hr && !i) || (o.hc && !j); p.R(x, y, w, h, { w: .7, f: hd && (p.dark ? '#46536b' : '#e3eaff') }); if (s === '') return; const L = wrap(p.c, s, w - 8), f = Math.min(fs, (h - 4) / L.length / 1.15); L.forEach((t, k) => p.T(t, x + w / 2, y + h / 2 + (k - (L.length - 1) / 2) * f * 1.15, f, { b: hd, max: w - 6 })); })); p.R(2, 2, X[X.length - 1] - 2, Y[Y.length - 1] - 2, { w: 1.3 }); }, {

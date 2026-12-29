@@ -9,7 +9,7 @@ function h(tag, props = {}, ...kids) {
     else if (k in e && !['list', 'type'].includes(k) && typeof v !== 'string') e[k] = v;
     else e.setAttribute(k === 'className' ? 'class' : k, v === true ? '' : v);
   }
-  e.append(...kids.flat().filter(k => k != null && k !== false));
+  e.append(...kids.flat().filter(k => k != null && k !== false).map(k => tag === 'p' && typeof k === 'string' ? Bun.z(k) : k));
   return e;
 }
 const ICONS = {
@@ -30,6 +30,7 @@ const ICONS = {
   folder: '<path d="M3 6.500a1.500 1.500 0 011.500-1.500H9l2.200 2.500h8.300A1.500 1.500 0 0121 9v9.500a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 18.500z"/>', trash: '<path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', search: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>', book: '<path d="M5 3.500h13.500v17H5zM8.500 3.500v17"/>',
   copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 8.500v-3a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h3"/>', check: '<path d="M5 12.500l4.500 4.500L19 7"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   cube: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>', stamp: '<path d="M9 14.500c0-3-2-4-2-7a5 5 0 0110 0c0 3-2 4-2 7zM4.500 14.500h15v4h-15zM4.500 21.500h15"/>', fx: '<path d="M3 12h3l3 7 4-14h8M14 11l5 7M19 11l-5 7"/>', kit: '<path d="M12 3l4 7H8z"/><circle cx="7" cy="17" r="3.700"/><path d="M13.500 13.500h7v7h-7z"/>', turn: '<path d="M4 12a8 8 0 0113.500-5.800L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.500 5.800L4 15.500M4 20v-4.500h4.500"/>',
+  mic: '<rect x="9" y="3" width="6" height="11.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3M8.500 21h7"/>', scan: '<path d="M4 8V5.500A1.500 1.500 0 015.500 4H8M16 4h2.500A1.500 1.500 0 0120 5.500V8M20 16v2.500a1.500 1.500 0 01-1.500 1.500H16M8 20H5.500A1.500 1.500 0 014 18.500V16"/><path d="M7.500 8h9v8h-9zM3 12h18"/>',
   lock: '<rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8 10.500V8a4 4 0 018 0v2.500"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.500 12h17M12 3.500c-5 5-5 12 0 17M12 3.500c5 5 5 12 0 17"/>',
   tools: '<path d="M3.5 16L16 3.500l4.500 4.500L8 20.500z"/><path d="M7 12.500l2 2M10 9.500l2.500 2.500M13 6.500l2 2"/>', line: '<path d="M4 20L20 4"/>', arrow: '<path d="M4 20L20 4M11 4h9v9"/>', rect: '<rect x="4" y="6" width="16" height="12"/>', fan: '<path d="M4 19L15.500 4.500A18.500 18.500 0 0 1 21.500 19z"/>', ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>', tri: '<path d="M12 4l9 16H3z"/>', axes: '<path d="M12 21V3M3 12h18M9.500 5.500L12 3l2.500 2.500M18.500 9.500L21 12l-2.500 2.500"/>', paste: '<path d="M8 5H5v16h14V5h-3"/><rect x="8" y="3" width="8" height="4" rx="1"/>'
@@ -44,15 +45,27 @@ function toast(msg, act, fn) {
   t.hidden = false; toastT = setTimeout(() => { t.hidden = true; }, act ? 6000 : 3200);
 }
 let popClose = null;
+/* 小さな窓の置き場所。いま見えている範囲(キーボード、拡大、安全な余白を除く)に必ず収める。中身や画面の大きさが変わっても置き直す */
+const view = () => { const v = window.visualViewport, z = v && v.scale > 1.01 ? 0 : 1, W = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth), H = Math.min(innerHeight, document.documentElement.clientHeight || innerHeight), sb = Math.min(24, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0); return z && v ? { x: v.offsetLeft, y: v.offsetTop, w: Math.min(W, v.width), h: Math.min(H, v.height) - (v.height < H - 80 ? 0 : sb) } : { x: 0, y: 0, w: W, h: H - sb }; };
+function keepIn(p, anchor, o = {}) {
+  let last = '', side = 0, A = anchor.getBoundingClientRect?.() || anchor; // 押したボタンが描き直されて消えても、最後の位置を使う
+  const put = () => {
+    if (!p.isConnected) return stop(); const V = view(), M = 8; if (anchor.isConnected) { const a = anchor.getBoundingClientRect(); if (a.width) A = a; }
+    p.style.maxHeight = V.h - M * 2 + 'px'; p.style.maxWidth = ''; const w = p.offsetWidth, hh = p.offsetHeight, ax = A.left + A.width / 2, dn = V.y + V.h - A.bottom - M * 2, up = A.top - V.y - M * 2, k = [V.x, V.y, V.w, V.h, w, hh, A.left, A.top].map(Math.round).join(); if (k === last) return; last = k;
+    let y; if (o.low) y = V.y + V.h - hh - M; else { if (!side || (side > 0 ? hh > dn : hh > up)) side = hh <= dn ? 1 : hh <= up ? -1 : dn >= up ? 1 : -1; y = side > 0 ? A.bottom + M : A.top - hh - M; }
+    let x = ax - w / 2; if (!o.low && hh > dn && hh > up) { const r = V.x + V.w - A.right - M * 2, l = A.left - V.x - M * 2; if (w <= r) x = A.right + M; else if (w <= l) x = A.left - w - M; } // 上にも下にも入らないときは、横に出す
+    p.style.left = Math.max(V.x + M, Math.min(V.x + V.w - w - M, x)) + 'px'; p.style.top = Math.max(V.y + M, Math.min(V.y + V.h - hh - M, y)) + 'px';
+  };
+  const ro = window.ResizeObserver ? new ResizeObserver(put) : null, vv = window.visualViewport, stop = () => { ro?.disconnect(); removeEventListener('resize', put); vv?.removeEventListener('resize', put); vv?.removeEventListener('scroll', put); };
+  put(); ro?.observe(p); addEventListener('resize', put); vv?.addEventListener('resize', put); vv?.addEventListener('scroll', put); p.place = put; return stop;
+}
 function closePop() { if (popClose) { const f = popClose; popClose = null; f(); } }
 function pop(anchor, ...kids) {
   const was = popClose && popClose.anchor === anchor; closePop(); if (was) return;
   const p = h('div', { className: 'pop' }, ...kids), back = h('div', { className: 'popback', onpointerdown: e => { e.preventDefault(); e.stopPropagation(); closePop(); } });
   document.body.append(back, p);
-  const a = anchor.getBoundingClientRect(), r = p.getBoundingClientRect(), W = innerWidth, H = innerHeight;
-  p.style.left = Math.max(8, Math.min(W - r.width - 8, a.left + a.width / 2 - r.width / 2)) + 'px';
-  p.style.top = (a.bottom + 8 + r.height < H - 8 ? a.bottom + 8 : Math.max(8, a.top - r.height - 8)) + 'px';
-  popClose = () => { p.remove(); back.remove(); }; popClose.anchor = anchor;
+  const stop = keepIn(p, anchor, { low: !!anchor.closest?.('.qbar') }); // 図の下の帯から開いた窓は、図をかくさないように下へ寄せる
+  popClose = () => { stop(); p.remove(); back.remove(); }; popClose.anchor = anchor;
   return p;
 }
 const menu = (anchor, items) => pop(anchor, h('div', { className: 'menu', role: 'menu' }, items.filter(Boolean).map(i => i === '-' ? h('hr') : h('button', { type: 'button', role: 'menuitem', className: i.danger ? 'danger' : '', onclick: () => { closePop(); i.fn(); } }, icon(i.i), h('span', {}, i.t), i.on ? icon('check') : null))));
@@ -92,10 +105,10 @@ function numPop(anchor, { label, min, max, step, v, show, opt, set }) { // 回�
   const near = () => L.reduce((a, x, i) => Math.abs(x - v) < Math.abs(L[a] - v) ? i : a, 0), H = 40, list = h('div', { className: 'whl', role: 'listbox', 'aria-label': label }, L.map(x => h('button', { type: 'button', role: 'option', onclick: () => { set(x); close(); } }, show(x)))), er = h('p', { className: 'err', role: 'alert' });
   const inp = h('input', { type: 'text', inputmode: min < 0 || opt.parse ? 'text' : 'decimal', value: opt.raw ? opt.raw() : String(+(+v).toFixed(6)), 'aria-label': label + 'を数字で入力', autocomplete: 'off', autocapitalize: 'off', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } if (e.key === 'Escape') { e.stopPropagation(); close(); } } });
   const ok = () => { const t = inp.value.trim().replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/−/g, '-'), x = opt.parse ? opt.parse(t) : t === '' ? NaN : +t; if (!Number.isFinite(x)) { er.textContent = '数字で入れてください'; return; } if (!opt.open && (x < min || x > max)) { er.textContent = `${show(min)}〜${show(max)} で入れてください`; return; } set(x); close(); };
-  const back = h('div', { className: 'popback top', onpointerdown: e => { e.preventDefault(); e.stopPropagation(); close(); } }), p = h('div', { className: 'pop num', role: 'dialog', 'aria-label': label }, h('b', {}, label), h('div', { className: 'whb' }, list), h('div', { className: 'rowf' }, inp, btn('決定', ok, 'main')), er), close = () => { clearTimeout(t); p.remove(); back.remove(); removeEventListener('keydown', esc, true); }, esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  let t = 0, live = false; list.addEventListener('scroll', () => { if (!live) return; clearTimeout(t); t = setTimeout(() => { const x = L[Math.max(0, Math.min(L.length - 1, Math.round(list.scrollTop / H)))]; mark(x); v = x; set(x); inp.value = opt.raw ? opt.raw() : String(x); }, 90); });
+  const back = h('div', { className: 'popback top', onpointerdown: e => { e.preventDefault(); e.stopPropagation(); close(); } }), p = h('div', { className: 'pop num', role: 'dialog', 'aria-label': label }, h('b', {}, label), h('div', { className: 'whb' }, list), h('div', { className: 'rowf' }, inp, btn('決定', ok, 'main')), er), close = () => { clearTimeout(t); unkeep(); p.remove(); back.remove(); removeEventListener('keydown', esc, true); }, esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  let t = 0, live = false, unkeep = () => {}; list.addEventListener('scroll', () => { if (!live) return; clearTimeout(t); t = setTimeout(() => { const x = L[Math.max(0, Math.min(L.length - 1, Math.round(list.scrollTop / H)))]; mark(x); v = x; set(x); inp.value = opt.raw ? opt.raw() : String(x); }, 90); });
   const mark = x => [...list.children].forEach((b, i) => b.setAttribute('aria-selected', String(L[i] === x)));
-  document.body.append(back, p); addEventListener('keydown', esc, true); const a = anchor.getBoundingClientRect(), r = p.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, a.left + a.width / 2 - r.width / 2)) + 'px'; p.style.top = (a.bottom + 8 + r.height < innerHeight - 8 ? a.bottom + 8 : Math.max(8, a.top - r.height - 8)) + 'px';
+  document.body.append(back, p); addEventListener('keydown', esc, true); unkeep = keepIn(p, anchor);
   const i = near(); mark(L[i]); list.scrollTop = i * H; requestAnimationFrame(() => requestAnimationFrame(() => { live = true; }));
 }
 const select = (label, opts, val, fn) => { const s = h('select', { 'aria-label': label, onchange: () => fn(opts[s.selectedIndex][0]) }, opts.map(([v, t]) => h('option', { value: String(v) }, t))); s.selectedIndex = Math.max(0, opts.findIndex(x => x[0] === val)); return s; };
@@ -211,7 +224,7 @@ const b64 = async b => { const a = new Uint8Array(await b.arrayBuffer()); let s 
 async function makeBackup(notes) {
   const o = { app: 'tegaki-note', v: 1, folders: Store.live('f'), notes: [], pages: [], blobs: {}, mine: (await Store.get('kv', 'mine') || []).map(m => ({ n: m.n, els: m.els.map(Ink.packEl) })) };
   for (const n of notes) {
-    o.notes.push(n);
+    o.notes.push(n); for (const r of n.recs || []) for (const q of r.parts) { const d = await Store.getBlob(q.b); if (d) o.blobs[q.b] = { t: d.type, d: await b64(d) }; }
     for (const r of n.pages) { const p = await Store.getPage(r.id); if (!p) continue; o.pages.push(Store.pack(p)); for (const b of Store.blobsOf(p)) if (!o.blobs[b]) { const d = await Store.getBlob(b); if (d) o.blobs[b] = { t: d.type, d: await b64(d) }; } }
   }
   return new Blob([JSON.stringify(o)], { type: 'application/json' });
@@ -223,7 +236,7 @@ async function readBackup(text) { // 既存のノートは上書きせず、別�
   const names = new Map(Store.live('f').map(f => [f.title, f.id]));
   for (const f of o.folders || []) if (names.has(f.title)) map[f.id] = names.get(f.title); else if (o.notes.some(n => n.folder === f.id)) await Store.saveNote({ ...f, id: id(f.id) });
   for (const p of o.pages) { const q = Store.unpack(p); q.id = id(p.id); q.note = id(p.note); if (q.bg.b) q.bg = { ...q.bg, b: id(q.bg.b) }; q.els = q.els.map(e => e.t === 'i' ? { ...e, b: id(e.b) } : e); await Store.put('pages', Store.pack(q)); }
-  for (const n of o.notes) await Store.saveNote({ ...n, id: id(n.id), gone: [], folder: n.folder ? map[n.folder] || null : null, pages: n.pages.map(p => ({ ...p, id: id(p.id) })) }, true);
+  for (const n of o.notes) await Store.saveNote({ ...n, id: id(n.id), gone: [], folder: n.folder ? map[n.folder] || null : null, pages: n.pages.map(p => ({ ...p, id: id(p.id) })), ...(n.recs ? { recs: n.recs.map(r => ({ ...r, id: Ink.uid(), parts: r.parts.map(q => ({ ...q, b: id(q.b) })) })) } : {}) }, true);
   if (Array.isArray(o.mine) && o.mine.length) { const l = await Store.get('kv', 'mine') || [], had = new Set(l.map(m => m.n + m.els.length)); await Store.put('kv', [...l, ...o.mine.map(m => ({ n: m.n, els: m.els.map(Ink.unpackEl) })).filter(m => !had.has(m.n + m.els.length))], 'mine'); }
   return o.notes.length;
 }

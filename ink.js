@@ -375,6 +375,15 @@ const Ink = (() => {
     if (e.t === 't') return dens(textQuad(e), true);
     return dens(e.q, !(e.t === 'p' || ['line', 'arrow', 'path', 'curve'].includes(e.s)));
   }
+  const cross = (a, b, c, d, p, q, r, s) => { const o = (x, y, u, v, m, n) => (u - x) * (n - y) - (v - y) * (m - x); return o(a, b, c, d, p, q) * o(a, b, c, d, r, s) <= 0 && o(p, q, r, s, a, b) * o(p, q, r, s, c, d) <= 0; };
+  /* 囲いに少しでもかかっていれば選ぶ。線は線の上、面のある物(図、画像、文字)は面で判定する。ページを広くおおう物は、囲いがその中に収まるときは選ばない */
+  function lassoed(e, q) {
+    const n = q.length, B = box(e), Q = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < n; i += 2) { Q[0] = Math.min(Q[0], q[i]); Q[1] = Math.min(Q[1], q[i + 1]); Q[2] = Math.max(Q[2], q[i]); Q[3] = Math.max(Q[3], q[i + 1]); }
+    if (!hit(B, Q)) return false; const face = e.t === 'i' || e.t === 't' || ['graph', 'axes', 'mat', 'solid'].includes(e.s) || !!e.fl, s = e.s === 'ellipse' ? ellipsePts(e.q) : samples(e), shut = e.t !== 's' && !(e.t === 'p' || ['line', 'arrow', 'path', 'curve'].includes(e.s)), m = s.length;
+    for (let k = 0; k < m; k += 2) if (inPoly(s[k], s[k + 1], q)) return true;
+    for (let k = shut ? 0 : 2; k < m; k += 2) { const j = k ? k - 2 : m - 2, x0 = Math.min(s[j], s[k]), x1 = Math.max(s[j], s[k]), y0 = Math.min(s[j + 1], s[k + 1]), y1 = Math.max(s[j + 1], s[k + 1]); if (x1 < Q[0] || x0 > Q[2] || y1 < Q[1] || y0 > Q[3]) continue; for (let i = 0; i < n; i += 2) { const l = i ? i - 2 : n - 2; if (cross(s[j], s[j + 1], s[k], s[k + 1], q[l], q[l + 1], q[i], q[i + 1])) return true; } }
+    return face && 'in';
+  }
   function dens(q, closed) {
     const o = [], n = q.length / 2;
     for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n; for (let k = 0; k < 8; k++) o.push(q[i * 2] + (q[j * 2] - q[i * 2]) * k / 8, q[i * 2 + 1] + (q[j * 2 + 1] - q[i * 2 + 1]) * k / 8); }
@@ -502,5 +511,5 @@ const Ink = (() => {
     const a = Math.atan2(y2 - y1, x2 - x1), k = Math.round(a / (Math.PI / 4)) * Math.PI / 4, l = Math.hypot(x2 - x1, y2 - y1);
     return Math.abs(a - k) < .06 ? [x1, y1, x1 + l * Math.cos(k), y1 + l * Math.sin(k)] : [x1, y1, x2, y2];
   }
-  return { FONTS, fam, fontCss, fontReady, ruling, genko, lhOf, rowY, fontOf, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, gaps, gapAt, plainText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
+  return { FONTS, fam, fontCss, fontReady, ruling, genko, lhOf, rowY, fontOf, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, gaps, gapAt, plainText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, lassoed, touches, cut, recognize, snapLine, imgQuad, textQuad };
 })();

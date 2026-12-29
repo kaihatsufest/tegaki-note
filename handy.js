@@ -1,8 +1,7 @@
 /* handy.js: ページの上ですぐに使うもの。紙の大きさ、よく使うものの棚、選んだ図の「よく変える項目」。
    めったに変えない項目(明るさ、濃さ、線の太さなど)はここに出さず、「設定」の中だけに置く。 */
-const uiPop = pop, Handy = (() => {
+const Handy = (() => {
   const S = Ed.S, X = Ed.x, CM = 794 / 21, cm = v => +(v / CM).toFixed(1) + 'cm', dist = (a, b, c, d) => Math.hypot(c - a, d - b);
-  const pop = (a, ...k) => { const p = uiPop(a, ...k); if (p && a.closest('.qbar')) p.style.top = Math.max(8, innerHeight - p.offsetHeight - 8) + 'px'; return p; }; // 図をかくさないように、帯に重ねて下へ寄せる
   const chip = (label, val, fn, on) => { const b = h('button', { type: 'button', className: 'qc', 'aria-label': `${label} ${val ?? ''}`.trim(), ...(on == null ? {} : { 'aria-pressed': String(!!on) }), onclick: () => fn(b) }, h('span', {}, label), val != null && val !== '' ? h('b', {}, String(val)) : null); return b; };
 
   /* ---- 紙の大きさと比率 ---- */

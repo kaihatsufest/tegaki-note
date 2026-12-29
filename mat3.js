@@ -5,7 +5,7 @@
   const text = (p, s, x, y, fs, o = {}) => { const L = String(s ?? '').split(/\n|\\n/); L.forEach((l, i) => p.T(l, x, y + (i - (L.length - 1) / 2) * fs * 1.3, fs, o)); };
   const box = (p, x, y, w, h, s, f, fs = 16, o = {}) => { p.D(rr(x, y, w, h, 8), { f, ...o }); text(p, s, x + w / 2, y + h / 2 + 1, fs, { c: K, max: w - 8, b: 1 }); };
   const kinds = (o, k = 'k', n = '種類') => [k, n, 'sel', Object.entries(o).map(([a, v]) => [a, v[0]])], list = (o, pre = '') => Object.entries(o).map(([k, v]) => [pre + v[0], { k }]), LB = ['l', '言葉を入れる', 'tog', , , , true];
-  const wrapT = (p, s, x, y, w, fs, o = {}) => { let i = 0; for (const l of lines(s)) for (let a = 0, n = Math.max(1, Math.floor(w / fs)); a < l.length; a += n) p.T(l.slice(a, a + n), x, y + i++ * fs * 1.45, fs, { al: 'left', max: w, ...o }); return i; };
+  const wrapT = (p, s, x, y, w, fs, o = {}) => { const L = lines(s).flatMap(l => Bun.wrap(l, w, `400 ${fs}px ${Ink.FONT}`)); L.forEach((l, i) => p.T(l, x, y + i * fs * 1.45, fs, { al: 'left', max: w, ...o })); return L.length; };
 
   /* ==== 理科: 地学 ==== */
   sect('理科', '天気と大地');

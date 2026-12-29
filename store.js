@@ -1,5 +1,6 @@
 /* store.js: ノートはこの端末の IndexedDB だけに保存する。外部へは送らない。
    note = {id,k:'n',title,cover,folder,star,trash,created,u,pages:[{id,u,x}]}  folder = {id,k:'f',title,u}
+   note.recs = [{id,n,at,len,txt:[{t,s}],parts:[{b,at,len}]}] は録音。音は blobs に置く
    page = {id,note,w,h,bg,els,mark,u}  blob = {id,data:ArrayBuffer,type}  u は更新時刻。 */
 const Store = (() => {
   const notes = new Map(), pages = new Map(), blobs = new Map(), listeners = new Set();
@@ -70,7 +71,7 @@ const Store = (() => {
     if (!keys.length) return;
     const all = await rq('pages', 'readonly', s => s.getAll()).catch(() => null); if (!all) return;
     for (const p of all) blobsOf(p).forEach(b => used.add(b));
-    for (const p of pages.values()) blobsOf(p).forEach(b => used.add(b));
+    for (const p of pages.values()) blobsOf(p).forEach(b => used.add(b)); for (const n of notes.values()) for (const r of n.recs || []) for (const q of r.parts) used.add(q.b);
     for (const k of keys) if (!used.has(k)) { blobs.delete(k); await del('blobs', k); }
   }
   /* 地図などのデータは、一度読んだら端末に置く。オフライン用の保存(sw.js)が動いているときは、そちらに任せる。中身を変えたら LIB を上げる */
@@ -79,5 +80,5 @@ const Store = (() => {
     const own = !navigator.serviceWorker?.controller, key = 'file:' + path, c = own && await get('kv', key); if (c && c.v === LIB) return JSON.parse(c.s);
     const r = await fetch(path); if (!r.ok) throw new Error(r.status); const s = await r.text(), j = JSON.parse(s); if (own) quiet({ v: LIB, s }, key); return j;
   }
-  return { file, quiet, notes, pages, load, saveNote, savePage, getPage, addBlob, getBlob, destroy, get, put, now, pack, unpack, blobsOf, on: f => listeners.add(f), get saving() { return writing > 0; }, get persistent() { return !!idb; }, live: k => [...notes.values()].filter(n => n.k === k) };
+  return { file, quiet, sweep, notes, pages, load, saveNote, savePage, getPage, addBlob, getBlob, destroy, get, put, now, pack, unpack, blobsOf, on: f => listeners.add(f), get saving() { return writing > 0; }, get persistent() { return !!idb; }, live: k => [...notes.values()].filter(n => n.k === k) };
 })();

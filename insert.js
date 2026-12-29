@@ -1,7 +1,7 @@
 /* insert.js: グラフ、図形、教科の素材、表、スタンプを選んで入れる画面。ページへの反映は Ed に頼む。 */
 const Ins = (() => {
   const COL = ['#1f3fd1', '#d92b2b', '#12805c', '#e07a00', '#6a3fc4', '#00a3a3', 'ink'], css = c => c === 'ink' ? '#17181c' : c;
-  const field = (label, val, fn, p = {}) => { const l = h('label', { className: 'mini-f' + (p.cls ? ' ' + p.cls : '') }, h('span', {}, label), h(p.area ? 'textarea' : 'input', { ...(p.area ? { rows: String(p.area) } : { type: 'text' }), value: String(val ?? ''), placeholder: p.ph || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': p.aria || label, oninput: e => fn(e.target.value) })); l.lastChild.value = val ?? ''; return l; };
+  const field = (label, val, fn, p = {}) => { const l = h('label', { className: 'mini-f' + (p.cls ? ' ' + p.cls : '') }, h('span', { className: 'bz' }, Bun.z(label)), h(p.area ? 'textarea' : 'input', { ...(p.area ? { rows: String(p.area) } : { type: 'text' }), value: String(val ?? ''), placeholder: p.ph || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': p.aria || label, oninput: e => fn(e.target.value) })); l.lastChild.value = val ?? ''; return l; };
   const some = (el, ...k) => el.replaceChildren(...k.flat().filter(x => x != null && x !== ''));
   function canvasOf(w, hh, cls) { const c = h('canvas', { className: cls }); c.width = w * 2; c.height = hh * 2; c.style.aspectRatio = w + '/' + hh; return c; }
   const boxQ = (x, y, w, hh) => [x, y, x + w, y, x + w, y + hh, x, y + hh];
@@ -90,7 +90,7 @@ const Ins = (() => {
   const paintLater = (c, f) => { wait.push([c, f]); busy ||= requestAnimationFrame(paintSome); };
   function tile(label, el, W, H, fn) {
     const c = canvasOf(92, 74, 'mt'), g = c.getContext('2d'), k = Math.min(80 / W, 62 / H), w = W * k, hh = H * k, lw = el.s === 'mat' ? el.w * Math.max(.3, Math.min(1, k * 1.8)) : el.w, paint = () => { g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 92, 74); Ink.drawEl(g, { ...el, w: lw, q: el.unit ? Mat.place(el.unit, (92 - w) / 2, (74 - hh) / 2, w, hh) : boxQ((92 - w) / 2, (74 - hh) / 2, w, hh) }, 'white', getImg); };
-    seen(c, () => paintLater(c, () => { paint(); Mat.ready(el)?.then(() => paintLater(c, paint)); })); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', {}, label));
+    seen(c, () => paintLater(c, () => { paint(); Mat.ready(el)?.then(() => paintLater(c, paint)); })); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', { className: 'bz' }, Bun.z(label)));
   }
   const solidEl = k => ({ t: 'h', s: 'solid', k, c: 'ink', w: 1.4, fl: 1, o: { yaw: k === 'octa' ? .3 : k === 'dodeca' ? .2 : .5, pitch: k === 'dodeca' ? .5 : .32, n: { prism: 3, pyramid: 4, frustum: 4 }[k] } });
   function shapeTiles(done) {
@@ -108,7 +108,7 @@ const Ins = (() => {
   const illEl = i => Mat.make('ill', { i }), HOW = [['put', 'ページに入れる'], ['set', '設定してから入れる'], ['stamp', '続けて押す']];
   const PICT = 'スポーツのピクトグラム';
   function picker(start, choice) { // choice があるときは、絵を 1 つ選んで返すだけ
-    const S = Ed.S, tabs = choice ? [['イラスト', 'イラスト']] : [['fig', '図形'], ...Mat.GROUPS.map(g => [g, g]), ['mine', '自分の素材']], body = h('div', { className: 'pbody' }), head = h('div', { className: 'phead' }); let cur = start || S.ptab || 'fig', turn = 0, io = null, cat = null; if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
+    const S = Ed.S, tabs = choice ? [['イラスト', 'イラスト']] : [['fig', '図形'], ...Mat.GROUPS.map(g => [g, g]), ['mine', '自分の素材']], body = h('div', { className: 'pbody' }), head = h('div', { className: 'phead' }); let cur = start || 'fig', turn = 0, io = null, cat = null; if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
     const close = () => s.close(), find = h('input', { type: 'search', placeholder: 'さがす(例: 心臓、ねこ、グラフ、円すい)', 'aria-label': '図や素材をさがす', autocomplete: 'off', oninput: later(() => find.value.trim() ? search(find.value) : show(cur)) });
     const use = it => { // it: {i:絵} か素材
       if (choice) { close(); return choice(it.id); } if (grabFn) { const g = grabFn; close(); return g(it.p ? { k: 'ill', o: { i: it.id }, n: it.n } : { k: it.id, o: it.o, n: it.n }); }
@@ -135,14 +135,14 @@ const Ins = (() => {
       some(body, F.length || A.length ? [h('h3', {}, '図と素材'), h('div', { className: 'mgrid' }, ...F, ...A.slice(0, 40).map(matTile))] : '', L.length ? [h('h3', {}, `イラスト(${L.length})`), g] : ''); if (L.length) some60(g, L, illTile);
     }
     const show = async k => {
-      cur = k; turn++; find.value = ''; if (!choice) { S.ptab = k; Ed.saveSet(); } body.scrollTop = body.parentNode.scrollTop = 0; io?.disconnect(); head.replaceChildren();
+      cur = k; turn++; find.value = ''; body.scrollTop = body.parentNode.scrollTop = 0; io?.disconnect(); head.replaceChildren();
       if (k === 'fig') return body.replaceChildren(...shapeTiles(close)); if (k === 'イラスト') return illust(); if (k === 'スタンプ') head.replaceChildren(howBar(k));
       if (k === 'mine') { const L = await mine(); return cur === 'mine' && body.replaceChildren(L.length ? h('div', { className: 'mgrid' }, L.map((m, i) => { const b = Ink.boxAll(m.els), t = mineTile(m, b); return h('div', { className: 'mwrap' }, h('button', { type: 'button', className: 'mtile', onclick: () => { close(); Ed.pasteEls(m.els); } }, t, h('span', {}, m.n)), ib('x', m.n + ' を消す', async () => { if (!await confirmBox('素材を消しますか', `「${m.n}」を一覧から消します。ノートに入れたものは残ります。`, '消す', true)) return; const l = await mine(); l.splice(i, 1); await Store.put('kv', l, 'mine'); show('mine'); })); })) : h('p', { className: 'none' }, 'まだありません。ページで書いたものを「選択」で囲み、「素材に登録」を押すと、ここから何度でも使えます。')); }
       const L = Mat.list.filter(m => m.g === k), subs = [...new Set(L.map(m => m.sub || ''))];
       if (k === '国語') head.replaceChildren(btn('教科書でなじみの例文から選ぶ(俳句、短歌、古文、漢文、文学)', () => { close(); book(); }, 'main wide'));
       body.replaceChildren(...subs.flatMap(sb => [sb ? h('h3', {}, sb) : null, h('div', { className: 'mgrid' }, L.filter(m => (m.sub || '') === sb).map(matTile))]).filter(Boolean), k === 'スタンプ' ? btn('自分の言葉でスタンプを作る', () => { close(); matSheet(Mat.make('seal', { s: 'ナイス！' })); }, 'wide') : '');
     };
-    const s = sheet(choice ? '絵を選ぶ' : '図・素材・スタンプ', [h('div', { className: 'pfind' }, find), choice ? '' : seg(tabs, cur, show, '種類'), head, body], null, 'wide pick'); s.done.then(() => { grabFn = null; }); show(cur); $('.pick .seg [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const s = sheet(choice ? '絵を選ぶ' : '図・素材・スタンプ', [h('div', { className: 'pfind' }, find), choice ? '' : h('div', { className: 'ptabs' }, seg(tabs, cur, show, '種類')), head, body], null, 'wide pick'); s.done.then(() => { grabFn = null; }); show(cur); const bar = $('.pick .ptabs .seg'), on = bar?.querySelector('[aria-pressed=true]'); if (bar) { bar.scrollLeft = 0; const x = on.offsetLeft - bar.offsetLeft; if (x + on.offsetWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, x - 40); } // 帯はいつも左はしの「図形」から。広い画面では折り返して全部見せる
     if (!Mat.full && !choice) Mat.extra().then(() => { if (body.isConnected) find.value.trim() ? search(find.value) : show(cur); }, () => {});
   }
   const book = q => script('kokugo.js').then(() => Kokugo.open(q), () => toast('例文を読み込めませんでした。通信を確かめてください'));
