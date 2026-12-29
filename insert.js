@@ -92,7 +92,7 @@ const Ins = (() => {
     const c = canvasOf(92, 74, 'mt'), g = c.getContext('2d'), k = Math.min(80 / W, 62 / H), w = W * k, hh = H * k, lw = el.s === 'mat' ? el.w * Math.max(.3, Math.min(1, k * 1.8)) : el.w, paint = () => { g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 92, 74); Ink.drawEl(g, { ...el, w: lw, q: el.unit ? Mat.place(el.unit, (92 - w) / 2, (74 - hh) / 2, w, hh) : boxQ((92 - w) / 2, (74 - hh) / 2, w, hh) }, 'white', getImg); };
     seen(c, () => paintLater(c, () => { paint(); Mat.ready(el)?.then(() => paintLater(c, paint)); })); return h('button', { type: 'button', className: 'mtile', onclick: fn }, c, h('span', {}, label));
   }
-  const solidEl = k => ({ t: 'h', s: 'solid', k, c: 'ink', w: 1.4, fl: 1, o: { yaw: .5, pitch: .32, n: { prism: 3, pyramid: 4, frustum: 4 }[k] } });
+  const solidEl = k => ({ t: 'h', s: 'solid', k, c: 'ink', w: 1.4, fl: 1, o: { yaw: k === 'octa' ? .3 : k === 'dodeca' ? .2 : .5, pitch: k === 'dodeca' ? .5 : .32, n: { prism: 3, pyramid: 4, frustum: 4 }[k] } });
   function shapeTiles(done) {
     return [h('h3', {}, '平面図形'), h('div', { className: 'mgrid' }, Object.entries(Mat.PLANE).map(([k, p]) => planeTile(k, p, done))), h('h3', {}, '立体図形'), h('div', { className: 'mgrid' }, Object.entries(Graph.SOLIDS).map(([k, [n]]) => solidTile(k, n, done)))];
   }

@@ -257,8 +257,8 @@ const Graph = (() => {
     if (m.ball) {
       const cir = (f, n = 72) => Array.from({ length: n + 1 }, (_, i) => f(i / n * Math.PI * 2)), eq = cir(a => C(Math.cos(a), Math.sin(a), 0)), out = cir(a => [Math.cos(a), Math.sin(a), 0]);
       const cutBy = (L, ok) => { let cur = [], was = null; for (const p of L) { const k = ok(p); if (k !== was && cur.length) { (was ? vis : hid).push([...cur, p]); cur = []; } was = k; cur.push(p); } if (cur.length > 1) (was ? vis : hid).push(cur); };
-      if (m.ball === 1) { vis.push(out); cutBy(eq, p => p[2] <= 0); } else { const up = Math.cos(o.pitch) >= 0; vis.push(o.pitch < 0 ? eq : out.filter(p => p[1] <= 0).sort((a, b) => a[0] - b[0])); if (o.pitch >= 0) cutBy(eq, p => p[2] <= 0); else vis.push(out.filter(p => p[1] <= 0).sort((a, b) => a[0] - b[0])); if (!up) vis.push(eq); }
-      pts = [...vis, ...hid].flat(); face.push([m.ball === 1 ? out : [...out.filter(p => p[1] <= 0).sort((a, b) => a[0] - b[0]), ...eq.filter(p => p[1] >= -1e-9).sort((a, b) => b[0] - a[0])], .9]);
+      if (m.ball === 1) { vis.push(out); cutBy(eq, p => p[2] <= 0); } else { const up = Math.cos(o.pitch) >= 0; vis.push(o.pitch < 0 ? eq : out.filter(p => p[1] <= 1e-9).sort((a, b) => a[0] - b[0])); if (o.pitch >= 0) cutBy(eq, p => p[2] <= 0); else vis.push(out.filter(p => p[1] <= 1e-9).sort((a, b) => a[0] - b[0])); if (!up) vis.push(eq); }
+      pts = [...vis, ...hid].flat(); face.push([m.ball === 1 ? out : [...out.filter(p => p[1] <= 1e-9).sort((a, b) => a[0] - b[0]), ...eq.filter(p => p[1] >= -1e-9).sort((a, b) => b[0] - a[0])], .9]);
     } else {
       const fs = m.rnd ? roundFaces(m) : hull(m.v), p = m.v.map(v => C(...v)), ed = new Map(); pts = p;
       for (const f of fs) { const a = f.on.map(i => p[i]); let ar = 0; for (let i = 0, j = a.length - 1; i < a.length; j = i++) ar += a[j][0] * a[i][1] - a[i][0] * a[j][1]; const n = C(...f.m), see = n[2] < -1e-6; f.see = see; if (see) face.push([a, .35 + .6 * Math.max(0, -n[1] * .75 - n[2] * .3 + n[0] * .2)]); f.on.forEach((x, i) => { const y = f.on[(i + 1) % f.on.length], k = x < y ? x + ',' + y : y + ',' + x; if (!ed.has(k)) ed.set(k, []); ed.get(k).push(f); }); }

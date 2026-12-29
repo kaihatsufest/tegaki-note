@@ -103,7 +103,7 @@ const uiPop = pop, Handy = (() => {
   function chips(s) {
     const e = s.els[0]; if (s.els.length > 1) { const L = s.els.filter(x => x.t === 's'); return L.length === s.els.length ? [wChip(L)] : []; }
     if (e.t === 's') return [wChip([e])]; if (e.t === 't') return [chip('文字の大きさ', Math.round(e.fs), b => pop(b, range('文字の大きさ', 8, 120, 1, Math.round(e.fs), v => change(e.id, x => ({ ...x, fs: v }), 'qfs')))), chip('太字', null, () => X.edit(e.id, x => ({ ...x, b: !x.b })), e.b)];
-    if (e.s === 'mat') return matChips(e); if (e.s === 'graph') return graphChips(e); return Shape.kind(e) ? shapeChips(e) : [];
+    if (e.s === 'mat') return matChips(e); if (e.s === 'graph') return graphChips(e); if (e.s === 'curve') return [wChip([e]), chip('点線', null, () => X.edit(e.id, x => ({ ...x, d: x.d ? undefined : 1 })), e.d)]; return Shape.kind(e) ? shapeChips(e) : [];
   }
   let left = 0, lastId = null;
   function bar(s) { // 選んだものの下に出す小さな帯
