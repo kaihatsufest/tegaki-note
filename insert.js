@@ -106,6 +106,7 @@ const Ins = (() => {
   /* 検索: ひらがなとカタカナ、全角と半角、大文字と小文字を区別しない */
   const fold = s => String(s).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・]/g, '');
   const illEl = i => Mat.make('ill', { i }), HOW = [['put', 'ページに入れる'], ['set', '設定してから入れる'], ['stamp', '続けて押す']];
+  const PICT = 'スポーツのピクトグラム';
   function picker(start, choice) { // choice があるときは、絵を 1 つ選んで返すだけ
     const S = Ed.S, tabs = choice ? [['イラスト', 'イラスト']] : [['fig', '図形'], ...Mat.GROUPS.map(g => [g, g]), ['mine', '自分の素材']], body = h('div', { className: 'pbody' }), head = h('div', { className: 'phead' }); let cur = start || S.ptab || 'fig', turn = 0, io = null, cat = null; if (!tabs.some(t => t[0] === cur)) cur = tabs[0][0];
     const close = () => s.close(), find = h('input', { type: 'search', placeholder: 'さがす(例: 心臓、ねこ、グラフ、円すい)', 'aria-label': '図や素材をさがす', autocomplete: 'off', oninput: later(() => find.value.trim() ? search(find.value) : show(cur)) });
@@ -122,14 +123,14 @@ const Ins = (() => {
     const needIll = async t => { if (Mat.ills) return true; body.replaceChildren(h('p', { className: 'none' }, 'イラストを読み込んでいます…')); try { await Mat.loadIll(); } catch { if (t === turn) body.replaceChildren(h('p', { className: 'none' }, 'イラストを読み込めませんでした。通信を確かめて、もう一度開いてください。')); return false; } return t === turn; };
     const howBar = k => { const key = k === 'スタンプ' ? 'how2' : 'how'; return h('div', { className: 'howb' }, h('span', {}, '押したら'), seg(HOW, S[key] || (k === 'スタンプ' ? 'stamp' : 'put'), v => { S[key] = v; Ed.saveSet(); }, '選んだときの動き')); };
     async function illust() {
-      const t = turn; if (!await needIll(t)) return; const D = Mat.ills, X = Mat.list.filter(m => m.g === 'イラスト'), subs = [...new Set(X.map(m => m.sub))], cats = [...(S.irec?.length ? ['最近使った絵'] : []), ...D.g, ...(choice ? [] : subs)]; let c = cats.includes(S.icat) ? S.icat : cats[0]; const g = h('div', { className: 'mgrid' });
-      const fill = v => { c = S.icat = v; Ed.saveSet(); g.replaceChildren(); io?.disconnect(); body.scrollTop = body.parentNode.scrollTop = 0; if (v === '最近使った絵') return g.append(...S.irec.map(i => D.by.get(i)).filter(Boolean).map(illTile)); const L = D.list.filter(x => x.g === v); L.length ? some60(g, L, illTile) : g.append(...X.filter(m => m.sub === v).map(matTile)); };
+      const t = turn; if (!await needIll(t)) return; const D = Mat.ills, X = Mat.list.filter(m => m.g === 'イラスト'), subs = [...new Set(X.map(m => m.sub))], cats = [...(S.irec?.length ? ['最近使った絵'] : []), ...D.g.flatMap(v => v === 'スポーツ・遊び' && !choice && Mat.poses ? [v, PICT] : [v]), ...(choice ? [] : subs.filter(v => v !== PICT))]; let c = cats.includes(S.icat) ? S.icat : cats[0]; const g = h('div', { className: 'mgrid' });
+      const fill = v => { c = S.icat = v; Ed.saveSet(); g.replaceChildren(); io?.disconnect(); body.scrollTop = body.parentNode.scrollTop = 0; if (v === '最近使った絵') return g.append(...S.irec.map(i => D.by.get(i)).filter(Boolean).map(illTile)); const L = D.list.filter(x => x.g === v); if (v === PICT) return g.append(...[...new Set(X.filter(m => m.sub === v).map(m => m.part))].flatMap(q => [h('h3', { className: 'full' }, q), ...X.filter(m => m.sub === v && m.part === q).map(matTile)])); if (v === 'スポーツ・遊び' && !choice && Mat.poses) g.append(h('button', { type: 'button', className: 'btn full', onclick: () => { S.icat = PICT; illust(); } }, `競技をしている人のピクトグラム(${Mat.poses.POSE.length} 種)を見る`)); L.length ? some60(g, L, illTile) : g.append(...X.filter(m => m.sub === v).map(matTile)); };
       head.replaceChildren(h('div', { className: 'cats' }, seg(cats.map(v => [v, v]), c, fill, 'イラストの分類')), choice ? '' : howBar('イラスト')); body.replaceChildren(g); fill(c);
     }
     async function search(q) {
       const t = ++turn, w = q.split(/[\s　]+/).map(fold).filter(Boolean); head.replaceChildren(); if (!await needIll(t)) return; if (!choice && !cat) { cat = script('catalog.js').then(() => Catalog.load()).catch(() => {}); } await cat; if (t !== turn) return; const hit = s => { const f = fold(s); return w.every(x => f.includes(x)); }, rank = n => { const f = fold(n); return f === w[0] ? 0 : f.startsWith(w[0]) ? 1 : f.includes(w[0]) ? 2 : 3; };
       const A = choice ? [] : Mat.list.filter(m => hit(`${m.n} ${m.sub} ${m.g} ${cat && typeof Catalog === 'object' ? Catalog.wordsOf(m) : ''}`)), F = choice ? [] : [...Object.entries(Mat.PLANE).filter(([, p]) => hit(p[0])).map(([k, p]) => planeTile(k, p, close)), ...Object.entries(Graph.SOLIDS).filter(([, [n]]) => hit(n)).map(([k, [n]]) => solidTile(k, n, close))], L = Mat.ills.list.filter(x => hit(x.n + ' ' + x.t)).map((x, i) => [rank(x.n), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]), g = h('div', { className: 'mgrid' });
-      if (!choice) head.replaceChildren(btn(`公式集で「${q.trim()}」をさがす`, () => { close(); Fml.open(q.trim()); }));
+      if (!choice) head.replaceChildren(btn(`公式集で「${q.trim()}」をさがす`, () => { close(); Fml.open(q.trim()); }), btn(`国語の例文で「${q.trim()}」をさがす`, () => { close(); book(q.trim()); }));
       io?.disconnect(); body.scrollTop = body.parentNode.scrollTop = 0; if (!A.length && !F.length && !L.length) return body.replaceChildren(h('p', { className: 'none' }, `「${q.trim()}」は見つかりませんでした。短い言葉や、別の言い方でためしてください。`));
       some(body, F.length || A.length ? [h('h3', {}, '図と素材'), h('div', { className: 'mgrid' }, ...F, ...A.slice(0, 40).map(matTile))] : '', L.length ? [h('h3', {}, `イラスト(${L.length})`), g] : ''); if (L.length) some60(g, L, illTile);
     }
@@ -138,12 +139,14 @@ const Ins = (() => {
       if (k === 'fig') return body.replaceChildren(...shapeTiles(close)); if (k === 'イラスト') return illust(); if (k === 'スタンプ') head.replaceChildren(howBar(k));
       if (k === 'mine') { const L = await mine(); return cur === 'mine' && body.replaceChildren(L.length ? h('div', { className: 'mgrid' }, L.map((m, i) => { const b = Ink.boxAll(m.els), t = mineTile(m, b); return h('div', { className: 'mwrap' }, h('button', { type: 'button', className: 'mtile', onclick: () => { close(); Ed.pasteEls(m.els); } }, t, h('span', {}, m.n)), ib('x', m.n + ' を消す', async () => { if (!await confirmBox('素材を消しますか', `「${m.n}」を一覧から消します。ノートに入れたものは残ります。`, '消す', true)) return; const l = await mine(); l.splice(i, 1); await Store.put('kv', l, 'mine'); show('mine'); })); })) : h('p', { className: 'none' }, 'まだありません。ページで書いたものを「選択」で囲み、「素材に登録」を押すと、ここから何度でも使えます。')); }
       const L = Mat.list.filter(m => m.g === k), subs = [...new Set(L.map(m => m.sub || ''))];
+      if (k === '国語') head.replaceChildren(btn('教科書でなじみの例文から選ぶ(俳句、短歌、古文、漢文、文学)', () => { close(); book(); }, 'main wide'));
       body.replaceChildren(...subs.flatMap(sb => [sb ? h('h3', {}, sb) : null, h('div', { className: 'mgrid' }, L.filter(m => (m.sub || '') === sb).map(matTile))]).filter(Boolean), k === 'スタンプ' ? btn('自分の言葉でスタンプを作る', () => { close(); matSheet(Mat.make('seal', { s: 'ナイス！' })); }, 'wide') : '');
     };
     const s = sheet(choice ? '絵を選ぶ' : '図・素材・スタンプ', [h('div', { className: 'pfind' }, find), choice ? '' : seg(tabs, cur, show, '種類'), head, body], null, 'wide pick'); s.done.then(() => { grabFn = null; }); show(cur); $('.pick .seg [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     if (!Mat.full && !choice) Mat.extra().then(() => { if (body.isConnected) find.value.trim() ? search(find.value) : show(cur); }, () => {});
   }
-  const put = async e => { await Mat.ready(e); const [w, hh] = Mat.size(e), k = e.k === 'ill' || e.k === 'emoji' ? 1.4 : 1; Ed.insert(e, w * k, hh * k); };
+  const book = q => script('kokugo.js').then(() => Kokugo.open(q), () => toast('例文を読み込めませんでした。通信を確かめてください'));
+  const put = async e => { await Mat.ready(e); const [w, hh] = Mat.size(e), k = e.k === 'ill' || e.k === 'emoji' ? 1.4 : e.k === 'soroban' ? 1.6 : e.k === 'pict' ? 2 : 1; Ed.insert(e, w * k, hh * k); };
   function useStamp(s) { const S = Ed.S, key = JSON.stringify(s); S.stamp.cur = s; S.stamp.rec = [s, ...S.stamp.rec.filter(x => JSON.stringify(x) !== key)].slice(0, 9); Ed.saveSet(); }
   const mine = async () => await Store.get('kv', 'mine') || [];
   function mineTile(m, b) { const c = canvasOf(92, 74, 'mt'), g = c.getContext('2d'), k = Math.min(80 / (b[2] - b[0]), 62 / (b[3] - b[1]), 2); g.setTransform(2 * k, 0, 0, 2 * k, 92 - (b[0] + b[2]) * k, 74 - (b[1] + b[3]) * k); Ink.drawEls(g, m.els, 'white', getImg); return c; }
@@ -166,7 +169,7 @@ const Ins = (() => {
     return field(l, v, to);
   }
   /* 項目を変えて図の大きさの比が変わったら、同じ縮尺になるように枠を直す */
-  const resized = (o, e) => { const q = o.q, [w0, h0] = Mat.size(o), [w1, h1] = Mat.size(e), u = [(q[2] - q[0]) / w0 * w1, (q[3] - q[1]) / w0 * w1], v = [(q[6] - q[0]) / h0 * h1, (q[7] - q[1]) / h0 * h1]; return { ...o, o: e.o, st: e.st, c: e.c, q: [q[0], q[1], q[0] + u[0], q[1] + u[1], q[0] + u[0] + v[0], q[1] + u[1] + v[1], q[0] + v[0], q[1] + v[1]] }; };
+  const resized = (o, e) => { const q = o.q, [w0, h0] = Mat.size(o), [w1, h1] = Mat.size(e), O = Mat.def(e.k)?.org, d0 = O ? O({ ...Mat.def(o.k).o, ...o.o }) : [0, 0], d1 = O ? O({ ...Mat.def(e.k).o, ...e.o }) : d0, ux = (d0[0] - d1[0]) / w0, vy = (d0[1] - d1[1]) / h0, Q0 = q[0] + (q[2] - q[0]) * ux + (q[6] - q[0]) * vy, Q1 = q[1] + (q[3] - q[1]) * ux + (q[7] - q[1]) * vy, u = [(q[2] - q[0]) / w0 * w1, (q[3] - q[1]) / w0 * w1], v = [(q[6] - q[0]) / h0 * h1, (q[7] - q[1]) / h0 * h1]; return { ...o, o: e.o, st: e.st, c: e.c, q: [Q0, Q1, Q0 + u[0], Q1 + u[1], Q0 + u[0] + v[0], Q1 + u[1] + v[1], Q0 + v[0], Q1 + v[1]] }; };
   function matSheet(e0, old, stampOnly) {
     let e = { ...e0, o: { ...e0.o } }; const M = Mat.def(e.k), prev = canvasOf(560, 330, 'gprev mprev'), form = h('div', { className: 'mform' });
     const draw = later(() => { const c = prev.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, 560, 330); if (e.st?.a < 1 || e.o.rim || e.k === 'ill') { c.fillStyle = '#f1f3f8'; for (let y = 0; y < 330; y += 22) for (let x = y / 22 % 2 * 22; x < 560; x += 44) c.fillRect(x, y, 22, 22); } const [W, H] = Mat.size(e), k = Math.min(520 / W, 294 / H, 3); view = [(560 - W * k) / 2, (330 - H * k) / 2, k]; Ink.drawEl(c, { ...e, q: boxQ(view[0], view[1], W * k, H * k) }, 'white'); }); let view = [0, 0, 1];
@@ -229,5 +232,5 @@ const Ins = (() => {
   }
   const editable = e => e.s === 'graph' || e.s === 'axes' || !!Shape.kind(e) || (e.s === 'mat' && !!Mat.def(e.k));
   const edit = e => e.s === 'graph' || e.s === 'axes' ? graphSheet(e) : e.s === 'mat' ? matSheet(e, e) : shapeSheet(e);
-  return { fieldOf, resized, grab(fn) { grabFn = fn; picker(); $('.pick h2').textContent = '登録するものを選ぶ'; }, put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl, shapeEl, axes };
+  return { book, fieldOf, resized, grab(fn) { grabFn = fn; picker(); $('.pick h2').textContent = '登録するものを選ぶ'; }, put, seen, paintLater, canvasOf, graphSheet, picker, matSheet, shapeSheet, edit, editable, register, useStamp, solidEl, shapeEl, axes };
 })();

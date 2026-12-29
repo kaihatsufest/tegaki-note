@@ -183,3 +183,16 @@ select{height:44px;border:1.5px solid var(--line);border-radius:12px;background:
 /* 計算と清書 */
 .hwp{position:absolute;z-index:6;display:flex;align-items:center;gap:4px;max-width:calc(100% - 12px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:14px;background:var(--panel);box-shadow:0 6px 20px #0004,0 0 0 1px var(--line);white-space:nowrap}.hwp .btn{flex:none}.hwp>span{padding:0 8px;font-weight:700}
 .hwr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;max-width:min(420px,84vw)}.hwr .btn{min-width:44px;font-size:19px}.hwr input{width:5em}.hwt{flex:none}
+.txt.gk{writing-mode:vertical-rl;color:transparent!important;caret-color:transparent;-webkit-text-fill-color:transparent}
+.txt.gk::selection{background:none}
+.hd.grb{transform:translate(-50%,-50%);cursor:grab;z-index:3}.hd.grb::after{inset:12px;background:#12805c;border-color:#fff;box-shadow:0 0 0 2px #12805c}.hd.grb.cx::after{inset:8px 17px;border-radius:6px}.hd.grb.cy::after{inset:17px 8px;border-radius:6px}.hd.grb.edge::after{border-radius:5px}
+.gsay{position:absolute;transform:translate(-50%,-50%);background:#12805c;color:#fff;font-weight:700;font-size:16px;padding:4px 12px;border-radius:16px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;z-index:4}
+.inl{position:absolute;z-index:6;display:flex;align-items:stretch;background:#fff;color:#17181c;border-radius:10px;box-shadow:0 0 0 2px var(--blue),0 6px 20px #0003;overflow:hidden}.inl input{border:0;outline:0;background:none;color:inherit;text-align:center;padding:4px 6px;min-width:0;font-family:inherit;user-select:text;-webkit-user-select:text}.inl button{border:0;background:#e8edff;color:#1f3fd1;font-weight:700;font-size:18px;min-width:40px;min-height:40px}.inl button:active{background:#cfd9ff}
+
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.kcard{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;font:inherit;cursor:pointer}
+.kcard b{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:17px;line-height:1.5}.kcard small{opacity:.7}.kcard span{font-size:13px;opacity:.8;line-height:1.5}
+.kprev{overflow-x:auto;text-align:center;padding:6px;background:#fff;border-radius:10px}.kprev canvas{max-width:none}
+.kopt{display:grid;gap:10px;margin-top:10px}
+.kopt .tog{white-space:nowrap}
+.mgrid .full{grid-column:1/-1;margin:8px 0 0}

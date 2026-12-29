@@ -102,7 +102,7 @@ const uiPop = pop, Handy = (() => {
   const wChip = L => chip('線の太さ', +L[0].w.toFixed(1), b => pop(b, range('線の太さ', .4, L[0].k === 'hl' ? 50 : L[0].k === 'brush' ? 40 : 14, .2, L[0].w, v => { const ids = new Set(L.map(e => e.id)); X.editSel(e => ids.has(e.id) ? { ...e, w: v } : e, 'qw'); })));
   function chips(s) {
     const e = s.els[0]; if (s.els.length > 1) { const L = s.els.filter(x => x.t === 's'); return L.length === s.els.length ? [wChip(L)] : []; }
-    if (e.t === 's') return [wChip([e])]; if (e.t === 't') return [chip('文字の大きさ', Math.round(e.fs), b => pop(b, range('文字の大きさ', 8, 120, 1, Math.round(e.fs), v => change(e.id, x => ({ ...x, fs: v }), 'qfs')))), chip('太字', null, () => X.edit(e.id, x => ({ ...x, b: !x.b })), e.b)];
+    if (e.t === 's') return [wChip([e])]; if (e.t === 't') return [chip('文字の大きさ', Math.round(e.fs), b => pop(b, range('文字の大きさ', 8, 120, 1, Math.round(e.fs), v => change(e.id, x => { const n = { ...x }; Ed.setFs(n, v); return n; }, 'qfs')))), chip('太字', null, () => X.edit(e.id, x => ({ ...x, b: !x.b })), e.b)];
     if (e.s === 'mat') return matChips(e); if (e.s === 'graph') return graphChips(e); if (e.s === 'curve') return [wChip([e]), chip('点線', null, () => X.edit(e.id, x => ({ ...x, d: x.d ? undefined : 1 })), e.d)]; return Shape.kind(e) ? shapeChips(e) : [];
   }
   let left = 0, lastId = null;

@@ -149,7 +149,7 @@ const Ink = (() => {
   const imgQuad = e => { const [a, b, c, d, x, y] = e.q; return [a, b, c, d, c + x - a, d + y - b, x, y]; };
   function textQuad(e) {
     const { h, w } = layoutText(e), c = Math.cos(e.r || 0), s = Math.sin(e.r || 0);
-    return [e.x, e.y, e.x + w * c, e.y + w * s, e.x + w * c - h * s, e.y + w * s + h * c, e.x - h * s, e.y + h * c];
+    const x = e.gk ? e.x - w * c : e.x, y = e.gk ? e.y - w * s : e.y; return [x, y, x + w * c, y + w * s, x + w * c - h * s, y + w * s + h * c, x - h * s, y + h * c];
   }
   function box(e) {
     let b = boxes.get(e);
@@ -192,18 +192,52 @@ const Ink = (() => {
       const gap = i % 2; if (gap) n++; mc.font = fontOf(gap ? { ...e, b: true } : e); if (gap && x) x += pad;
       str.split('\n').forEach((para, k) => { if (k) nl(); for (const tok of toks(para) || []) for (const t of Frac.width(mc, tok) > e.w && !tok.includes('⁄') ? tok : [tok]) { const w = Frac.width(mc, t); if (x + w > e.w && x && !(NOHEAD.test(t) && x <= e.w + 1)) nl(); put(t, w, gap ? n : -1); } }); if (gap) x += pad;
     });
-    return { lines, runs, gaps: n + 1, w: e.w, h: lines.length * e.fs * 1.5 };
+    return { lines, runs, gaps: n + 1, w: e.w, h: lines.length * lhOf(e) };
   }
   const NOHEAD = /^[、。，．・：；？！）」』】〕〉》”’ー〜…ぁぃぅぇぉっゃゅょァィゥェォッャュョ]$/; // 行の頭に置かない文字。前の行の終わりにはみ出させる
+  /* 用紙に合わせた文字: e.lh は行の高さ、e.bl は行の上端から字の足元まで。e.gk は原稿用紙で、x, y が最初のマスの右上になる */
+  const lhOf = e => e.lh || e.fs * 1.5, baseGap = new Map(), rowY = (e, l) => { // 行の中で字の真ん中を置く高さ
+    if (!e.lh || e.bl == null) return (l + .5) * lhOf(e); const k = (e.ff || '') + (e.b ? 'b' : ''); let v = baseGap.get(k); if (v == null) { mc.save(); mc.font = fontOf({ ...e, fs: 100 }); mc.textBaseline = 'middle'; v = mc.measureText('H').actualBoundingBoxDescent / 100; mc.restore(); if (!fam(e.ff)[3] || css.get(e.ff)?.ok) baseGap.set(k, v); } return l * e.lh + e.bl - v * e.fs;
+  };
+  const VROT = /[ー〜～…‥―「」『』（）()〔〕【】［］〈〉《》:：;；=＝→←—\-]/, VUP = /[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/;
+  function layoutCells(e) { // 原稿用紙: 1 マスに 1 字。句読点は行の頭に置かず、前のマスに入れる
+    const { s: S, p, n } = e.gk, cells = []; let col = 0, row = e.gk.r || 0, g = -1, N = 0, last = null, i = 0;
+    for (const t of e.s.split(/(\[\[|\]\])/)) {
+      if (t === '[[') { g = N++; i += 2; continue; } if (t === ']]') { g = -1; i += 2; continue; }
+      for (const c of t) { const at = i; i += c.length; if (c === '\n') { col++; row = 0; last = null; continue; } if (row >= n) { col++; row = 0; if (/[、。，．」』）]/.test(c) && last) { cells.push({ c, col: col - 1, row: n - 1, g, i: at, tail: 1 }); last = null; continue; } } cells.push(last = { c, col, row, g, i: at }); row++; }
+    }
+    return { cells, end: row >= n ? [col + 1, 0] : [col, row], cols: col + 1, gaps: N, lines: [], w: (col + 1) * p - (p - S), h: n * S };
+  }
+  function drawCells(c, e, paper) {
+    const { s: S, p } = e.gk, L = layoutText(e), dark = isDark(paper), base = c.font, bold = fontOf({ ...e, b: true }), col = c.fillStyle, tape = e.tc || (dark ? '#7cc9b0' : '#f29bb0'); c.textAlign = 'center';
+    for (const q of L.cells) {
+      const x = -q.col * p - S / 2, y = (q.row + .5) * S, hid = q.g >= 0 && !e.op?.includes(q.g); if (hid) { c.fillStyle = tape; c.fillRect(x - S / 2, y - S / 2, S, S); continue; } if (/\s/.test(q.c)) continue; c.font = q.g >= 0 ? bold : base; c.fillStyle = q.g >= 0 ? (dark ? '#ffe45c' : '#d92b2b') : col;
+      if (VROT.test(q.c)) { c.save(); c.translate(x, y); c.rotate(Math.PI / 2); c.fillText(q.c, 0, 0); c.restore(); } else { const m = /[、。，．]/.test(q.c) ? .56 : VUP.test(q.c) ? .1 : 0; c.fillText(q.c, x + e.fs * m, y - e.fs * m + (q.tail ? S * .3 : 0)); }
+    }
+  }
+  /* 用紙の線やマスの並び。文字を打つときに、ここに合わせる */
+  function ruling(bg, W, H, x, y) {
+    const row = (y0, st, fs, bl, x0, x1, y1) => { const n = Math.max(0, Math.min(Math.floor((y1 - y0) / st) - 1, Math.floor((y - y0) / st))); return { x0, x1, y: y0 + n * st, lh: st, fs, bl }; };
+    if (bg.t === 'line') return y < 50 ? null : row(56, 34, 23, 28, 44, W - 42, H - 30);
+    if (bg.t === 'cornell') { const X = Math.round(W * .28), y1 = H - Math.round(H * .17); if (y < 90) return null; if (y > y1) return row(y1 + 6, 34, 22, 27, 40, W - 34, H); return x < X ? row(90, 34, 20, 28, 14, X - 8, y1) : row(90, 34, 23, 28, X + 18, W - 36, y1); }
+    if (bg.t === 'english') return y < 62 ? null : row(72, 78, 33, 40, 44, W - 42, H - 22);
+    if (bg.t === 'music') return y < 70 ? null : row(120, 96, 19, 29, 48, W - 46, H + 10);
+    if (bg.t === 'grid' || bg.t === 'dot') { const o = 18, l = (W % 30) / 2; return { ...row(o, 30, 21, 24, l + 4, W - 8, H), sx: [l + 4, 30] }; }
+    if (bg.t === 'genko') { const { s, gap, n, m, x0, y0 } = genko(W, H), i = Math.max(0, Math.min(n - 1, Math.floor((x - x0 + gap / 2) / (s + gap)))), k = Math.max(0, Math.min(m - 1, Math.floor((y - y0) / s))); return { gk: { s, p: s + gap, n: m, r: k }, fs: s * .76, x: x0 + i * (s + gap) + s, y: y0 }; }
+    return null;
+  }
+  const genko = (W, H) => { const s = Math.min((W - 80) / 11.6, (H - 80) / 20), gap = s * .16, n = Math.floor((W - 80 + gap) / (s + gap)), m = Math.floor((H - 80) / s); return { s, gap, n, m, x0: (W - n * (s + gap) + gap) / 2, y0: (H - m * s) / 2 }; };
   const gaps = e => e.t === 't' && e.s.includes('[[') ? layoutText(e).gaps || 0 : 0;
   function gapAt(e, x, y) { // その場所にある穴の番号。なければ -1
-    if (!gaps(e)) return -1; const c = Math.cos(e.r || 0), s = Math.sin(e.r || 0), u = (x - e.x) * c + (y - e.y) * s, v = (y - e.y) * c - (x - e.x) * s, l = Math.floor(v / (e.fs * 1.5)), d = e.fs * .2; return layoutText(e).runs.find(r => r.g >= 0 && r.l === l && u > r.x - d && u < r.x + r.w + d)?.g ?? -1;
+    if (!gaps(e)) return -1; const c = Math.cos(e.r || 0), s = Math.sin(e.r || 0), u = (x - e.x) * c + (y - e.y) * s, v = (y - e.y) * c - (x - e.x) * s; if (e.gk) { const { s: S, p } = e.gk; return layoutText(e).cells.find(q => q.g >= 0 && u < -q.col * p && u > -q.col * p - S && v > q.row * S && v < (q.row + 1) * S)?.g ?? -1; } const l = Math.floor(v / lhOf(e)), d = e.fs * .2; return layoutText(e).runs.find(r => r.g >= 0 && r.l === l && u > r.x - d && u < r.x + r.w + d)?.g ?? -1;
   }
   const plainText = s => s.replace(/\[\[|\]\]/g, '');
   function layoutText(e) {
     let r = lay.get(e);
     if (r) return r;
+    if (e.gk) { r = layoutCells(e); lay.set(e, r); return r; }
     if (e.s.includes('[[') && (r = layoutGaps(e))) { lay.set(e, r); return r; }
+    if (e.nw) { r = { lines: e.s.split('\n'), w: e.w, h: e.s.split('\n').length * lhOf(e) }; lay.set(e, r); return r; } // 計算の答えは折り返さない
     mc.font = fontOf(e);
     const lines = [];
     for (const para of e.s.split('\n')) {
@@ -218,7 +252,7 @@ const Ink = (() => {
       }
       lines.push(cur);
     }
-    r = { lines, w: e.w, h: lines.length * e.fs * 1.5 };
+    r = { lines, w: e.w, h: lines.length * lhOf(e) };
     lay.set(e, r);
     return r;
   }
@@ -239,7 +273,7 @@ const Ink = (() => {
     if (bg.t === 'english') { for (let y = 80; y + 48 < H - 30; y += 78) { hl(y, 40, W - 40); hl(y + 16, 40, W - 40); hl(y + 48, 40, W - 40); } c.stroke(); c.beginPath(); c.strokeStyle = '#e58a8a'; for (let y = 80; y + 48 < H - 30; y += 78) hl(y + 32, 40, W - 40); }
     if (bg.t === 'music') { c.strokeStyle = isDark(p) ? '#7b8790' : '#8b93a3'; for (let y = 80; y + 40 < H - 40; y += 96) { for (let k = 0; k < 5; k++) hl(y + k * 10, 44, W - 44); vl(44, y, y + 40); vl(W - 44, y, y + 40); } }
     if (bg.t === 'genko') {
-      const s = Math.min((W - 80) / 11.6, (H - 80) / 20), gap = s * .16, n = Math.floor((W - 80 + gap) / (s + gap)), m = Math.floor((H - 80) / s), x0 = (W - n * (s + gap) + gap) / 2, y0 = (H - m * s) / 2;
+      const { s, gap, n, m, x0, y0 } = genko(W, H);
       c.strokeStyle = isDark(p) ? ln : '#d59a86';
       for (let i = 0; i < n; i++) { const x = x0 + i * (s + gap); c.rect(x, y0, s, m * s); for (let k = 1; k < m; k++) hl(y0 + k * s, x, x + s); }
     }
@@ -291,15 +325,15 @@ const Ink = (() => {
       if (e.ff) wantFont(e);
       const L = layoutText(e);
       c.save(); c.translate(e.x, e.y); c.rotate(e.r || 0); c.font = fontOf(e); c.fillStyle = resolve(e.c, paper); c.textBaseline = 'middle'; c.textAlign = 'left';
-      if (L.runs) {
+      if (e.gk) drawCells(c, e, paper); else if (L.runs) {
         const dark = isDark(paper), d = e.fs * .16, bold = fontOf({ ...e, b: true }), base = c.font, col = c.fillStyle, tape = e.tc || (dark ? '#7cc9b0' : '#f29bb0');
         for (const r of L.runs) {
-          const y = (r.l + .5) * e.fs * 1.5; if (r.g < 0) { c.font = base; c.fillStyle = col; Frac.draw(c, r.s, r.x, y); continue; }
+          const y = rowY(e, r.l); if (r.g < 0) { c.font = base; c.fillStyle = col; Frac.draw(c, r.s, r.x, y); continue; }
           const x0 = r.x - d, w = r.w + d * 2, h = e.fs * 1.36, y0 = y - h / 2;
           if (e.op?.includes(r.g)) { c.font = bold; c.fillStyle = dark ? '#ffe45c' : '#d92b2b'; Frac.draw(c, r.s, r.x, y); c.strokeStyle = tape; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.strokeRect(x0, y0, w, h); c.setLineDash([]); }
           else { c.save(); c.fillStyle = tape; c.beginPath(); c.rect(x0, y0, w, h); c.fill(); c.clip(); c.strokeStyle = '#ffffff59'; c.lineWidth = 5; c.beginPath(); for (let x = -h; x < w + h; x += 15) { c.moveTo(x0 + x, y0 + h); c.lineTo(x0 + x + h, y0); } c.stroke(); c.restore(); }
         }
-      } else L.lines.forEach((s, i) => Frac.draw(c, s, 0, (i + .5) * e.fs * 1.5));
+      } else L.lines.forEach((s, i) => Frac.draw(c, s, 0, rowY(e, i)));
       c.restore();
     } else if (e.t === 'p') {
       const [x1, y1, x2, y2] = e.q, len = Math.hypot(x2 - x1, y2 - y1);
@@ -323,7 +357,7 @@ const Ink = (() => {
     const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), n = { ...e };
     if (e.t === 's') { n.p = e.p.slice(); for (let i = 0; i < n.p.length; i += 3) [n.p[i], n.p[i + 1]] = ap(m, e.p[i], e.p[i + 1]); n.w = e.w * s; }
     else if (e.q) { n.q = e.q.slice(); for (let i = 0; i < n.q.length; i += 2) [n.q[i], n.q[i + 1]] = ap(m, e.q[i], e.q[i + 1]); if (e.w && e.t === 'p') n.w = e.w * s; }
-    else { [n.x, n.y] = ap(m, e.x, e.y); n.w = e.w * s; n.fs = e.fs * s; n.r = (e.r || 0) + Math.atan2(m[1], m[0]); }
+    else { [n.x, n.y] = ap(m, e.x, e.y); n.w = e.w * s; n.fs = e.fs * s; if (e.lh) { n.lh = e.lh * s; if (e.bl != null) n.bl = e.bl * s; } if (e.gk) n.gk = { ...e.gk, s: e.gk.s * s, p: e.gk.p * s }; n.r = (e.r || 0) + Math.atan2(m[1], m[0]); }
     return n;
   }
   function segD(px, py, ax, ay, bx, by) {
@@ -468,5 +502,5 @@ const Ink = (() => {
     const a = Math.atan2(y2 - y1, x2 - x1), k = Math.round(a / (Math.PI / 4)) * Math.PI / 4, l = Math.hypot(x2 - x1, y2 - y1);
     return Math.abs(a - k) < .06 ? [x1, y1, x1 + l * Math.cos(k), y1 + l * Math.sin(k)] : [x1, y1, x2, y2];
   }
-  return { FONTS, fam, fontCss, fontReady, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, gaps, gapAt, plainText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
+  return { FONTS, fam, fontCss, fontReady, ruling, genko, lhOf, rowY, fontOf, ribbon, set onFont(f) { onFont = f; }, PAPER, INK, FONT, TEMPLATES, isDark, uid, resolve, packEl, unpackEl, box, boxAll, hit, join, layoutText, gaps, gapAt, plainText, measure, drawPaper, drawEl, drawEls, layer, xform, ap, segD, inPoly, samples, touches, cut, recognize, snapLine, imgQuad, textQuad };
 })();
