@@ -423,8 +423,23 @@ const Ed = (() => {
   const keyOff = id => { const k = playing.get(id); if (!k) return false; k.off(); k.el.remove(); playing.delete(id); return true; };
   function keyMove(ev, sx, sy) { const k = playing.get(ev.pointerId); if (!k) return false; const n = keyAt(k.e, ...toPage(k.i, sx, sy)); if (n && n.m !== k.m) { keyOff(ev.pointerId); playing.set(ev.pointerId, { i: k.i, e: k.e, ...n, off: Sound.play(n.m, { v: k.e.o?.v }), el: flash(k.i, k.e, n.b) }); } return true; }
   function playEl(i, e) { // 楽譜は最初から、和音は同時に。もう一度押すと止まる
-    if (Sound.on) return Sound.stop(); if (e.k === 'keys') { const m = Mat.chord(e.o || {}); if (!m.length) return toast('鍵盤を押すと音が鳴ります。和音は設定で色を付けた鍵盤が鳴ります'); return Sound.song([{ m, d: 3 }], { v: e.o?.v }); }
+    if (Sound.on) return Sound.stop(); if (e.o?.piece === 'turca') { Sound.ctx(); return script('turca.js').then(() => playPiece(e.o), () => toast('曲を読み込めませんでした')); } if (e.k === 'keys') { const m = Mat.chord(e.o || {}); if (!m.length) return toast('鍵盤を押すと音が鳴ります。和音は設定で色を付けた鍵盤が鳴ります'); return Sound.song([{ m, d: 3 }], { v: e.o?.v }); }
     const L = Mat.score({ clef: 'treble', ...e.o }); if (!L.length) return toast('先に音符を入れてください'); let el = null; Sound.song(L, { bpm: e.o?.bpm || 96, step: n => { el?.remove(); el = flash(i, e, [n.x - 13, 45, n.x + 13, 71], true); }, end: () => el?.remove() });
+  }
+  /* 段に分けた長い曲を、両手いっしょに通して鳴らす。鳴っている所を光らせ、ページは自動でめくる */
+  function playPiece(o) {
+    const P0 = Turca.play, from = P0.findIndex(x => Turca.seg[x[0]][0] === o.sys); if (from < 0) return;
+    const E = []; let base = 0; for (const [s, len, ev] of P0.slice(from)) { const [sys, b] = Turca.seg[s]; for (const [t, m, d, v] of ev) E.push([base + t, m, d, v, sys, b + Math.max(0, t)]); base += len; }
+    E.sort((a, b) => a[0] - b[0]); const L = [], first = E[0][0];
+    for (const [t, m, d, v, sys, beat] of E) { let n = L[L.length - 1]; if (!n || t - n.t > .004) L.push(n = { t, m: [], len: [], vol: [], sys, beat }); n.m.push(m); n.len.push(d); n.vol.push(v); }
+    L.forEach((n, k) => { n.d = k + 1 < L.length ? L[k + 1].t - n.t : Math.max(...n.len); }); if (first < 0) L[0].d = L[1].t - L[0].t;
+    let lit = [], was = ''; const off = () => { lit.forEach(x => x.remove()); lit = []; }, id = note.id;
+    const show = n => {
+      if (!note || note.id !== id) return Sound.stop(); const i = P.findIndex(p => p.els.some(e => e.o?.piece === o.piece && e.o.sys === n.sys)); if (i < 0) return off();
+      const S = P[i].els.filter(e => e.o?.piece === o.piece && e.o.sys === n.sys), X = S.map(e => { let t = 0, x = null; for (const q of Mat.score({ ...e.o })) { if (t > n.beat + .01) break; if (q.m.length) x = q.x; t += q.d; } return x; }), key = n.sys + ':' + X.join();
+      if (key === was) return; was = key; off(); if (i !== pi) goPage(i, true); S.forEach((e, k) => { if (X[k] != null) lit.push(flash(i, e, [X[k] - 12, 28, X[k] + 12, 96])); });
+    };
+    Sound.song(L, { bpm: o.bpm || 120, step: show, end: off });
   }
   function tapAt(sx, sy) { // テープの開閉
     const i = pageAt(sx, sy); if (i < 0) return false; const p = P[i], [x, y] = toPage(i, sx, sy), t = tapeOf(p, x, y); if (!t) return false; const g = t.t === 't' && Ink.gapAt(t, x, y);

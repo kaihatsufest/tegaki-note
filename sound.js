@@ -24,7 +24,8 @@ const Sound = (() => {
   let run = null; const stop = () => { if (!run) return; const r = run; run = null; clearTimeout(r.t); r.off.forEach(f => f()); r.end?.(); };
   function song(L, { bpm = 96, v, step, end } = {}) {
     stop(); const a = ctx(), beat = 60 / bpm, r = run = { off: [], end, t: 0 }; let at = a.currentTime + .08, i = 0;
-    const next = () => { if (run !== r) return; if (i >= L.length) { run = null; return end?.(); } const n = L[i++], d = n.d * beat; r.off = n.m.map(m => play(m, { v, at, len: d * .95 })); step?.(n, i - 1); at += d; r.t = setTimeout(next, Math.max(0, (at - a.currentTime) * 1000 - 40)); }; next();
+    if (L.length > 100) { for (const m of new Set(L.flatMap(n => n.m))) if (v == null || v === 'piano') wave(m, 'piano'); at = a.currentTime + .1; } // 長い曲は、先に音を作っておく
+    const next = () => { if (run !== r) return; if (i >= L.length) { run = null; return end?.(); } const n = L[i++], d = n.d * beat; r.off = [...(n.len ? r.off.slice(-24) : []), ...n.m.map((m, k) => play(m, { v, at, len: n.len ? n.len[k] * beat : d * .95, vol: n.vol?.[k] }))]; step?.(n, i - 1); at += d; r.t = setTimeout(next, Math.max(0, (at - a.currentTime) * 1000 - (n.len ? 120 : 40))); }; next();
   }
   return { VOICES, ctx, play, song, stop, get on() { return !!run; }, midi: s => (s / 7 | 0) * 12 + [0, 2, 4, 5, 7, 9, 11][s % 7] + 12 };
 })();

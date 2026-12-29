@@ -392,5 +392,16 @@ const Lesson = (() => {
     }, true)
   ] }; };
 
-  return { music, geo, quake, meiji, english, circle, pyth, gauss, quad, motion };
+  /* モーツァルト「トルコ行進曲」全曲。楽譜のデータは turca.js(先に読み込む) */
+  const turca = () => { day(); const pages = [];
+    for (let i = 0; i < Turca.sys.length; i += 2) pages.push(page(Pl, g => {
+      if (!i) { g.T('トルコ行進曲', 40, 14, 38, { b: true }); g.T('モーツァルト ピアノソナタ K.331 第 3 楽章', 320, 30, 20, { c: GRAY }); g.T('▶ で演奏(約 4 分)。もう一度押すと停止', 800, 32, 18, { c: BLUE }); }
+      else g.T(`トルコ行進曲　${i / 2 + 1} ページ　▶ を押すと、その段から演奏します`, 40, 30, 20, { c: GRAY });
+      Turca.sys.slice(i, i + 2).forEach((s, k) => { const y = 76 + k * 312, o = { t: i + k ? '' : '2/4', key: s.key, ly: false, tw: 96, bpm: 120, piece: 'turca', sys: i + k };
+        g.M('staff', { ...o, s: s.r, snd: true }, 30, y, 1.3); g.M('staff', { ...o, s: s.l, clef: 'bass', snd: false }, 30, y + 140, 1.3); });
+    }));
+    return { title: 'トルコ行進曲(モーツァルト)', cover: { c: '#d92b2b', p: 'wave' }, pages };
+  };
+
+  return { turca, music, geo, quake, meiji, english, circle, pyth, gauss, quad, motion };
 })();
