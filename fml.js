@@ -5,9 +5,12 @@ const Fml = (() => {
 
   /* ---- 図の短い書き方。空白で区切る。
      A50,8 点(.A なら名前を出さない)/ [ABC]#1 多角形と色 / AB 線(AB- 点線, AB> 矢印, AB* 赤)/ oO,40 円 / e50,50,40,20 だ円
-     <BAC=θ 角(<< 二重, <| 直角)/ =AB 等しい長さ / /AB 平行 / AB:a 辺の名前 / t50,50:文字 / ~x,y,… なめらかな線 / |x,y,… 折れ線 / +50,60:x,y 座標軸 / @140,90 大きさ ---- */
+     <BAC=θ 角(<< 二重, <| 直角)/ =AB 等しい長さ / /AB 平行 / AB:a 辺の名前 / t50,50:文字 / ~x,y,… なめらかな線 / |x,y,… 折れ線 / +50,60:x,y 座標軸 / @140,90 大きさ
+     d50,40 点 / s50,60:文字 小さい文字 / b50,40,30,14#1:文字 箱(中心、幅、高さ)/ &キー:名前?設定=値 ほかの素材をそのまま使う(名前がなければ最初のもの) ---- */
   const figs = new Map(), PT = "[A-Z]['′]?";
+  const mats = new Map(), matOf = s => { let e = mats.get(s); if (!e) { const [a, q] = s.split('?'), i = a.indexOf(':'), k = a.slice(1, i < 0 ? undefined : i), n = i < 0 ? '' : a.slice(i + 1), x = q && Object.fromEntries(q.split(',').map(t => { const [k, v] = t.split('='); return [k, v === '1' ? true : isNaN(v) ? v : +v]; })), m = Mat.list.find(m => m.k === k && (!n || m.n === n)); if (!m) return null; mats.set(s, e = Mat.make(k, { ...m.o, ...x })); } return e; };
   function readFig(s) {
+    if (s[0] === '&') { const e = matOf(s); if (!e) return { w: 130, h: 100, L: [], P: {} }; const [W, H] = Mat.size(e), k = Math.min(190 / W, 135 / H, .62); return { w: W * k + 16, h: H * k + 12, e, k, W, H }; }
     let f = figs.get(s); if (f) return f; f = { w: 100, h: 90, P: {}, L: [] };
     for (let t of s.trim().split(/\s+/)) {
       let m; if ((m = /^@([\d.]+),([\d.]+)$/.exec(t))) { f.w = +m[1]; f.h = +m[2]; } else if ((m = new RegExp(`^(\\.?)(${PT})(-?[\\d.]+),(-?[\\d.]+)$`).exec(t))) f.P[m[2]] = [+m[3], +m[4], !m[1]]; else f.L.push(t);
@@ -16,7 +19,7 @@ const Fml = (() => {
   }
   const smooth = a => { let d = `M${a[0]} ${a[1]}`; const n = a.length / 2, g = i => { i = Math.max(0, Math.min(n - 1, i)); return [a[i * 2], a[i * 2 + 1]]; }; for (let i = 0; i < n - 1; i++) { const [p, q, r, s] = [g(i - 1), g(i), g(i + 1), g(i + 2)]; d += `C${q[0] + (r[0] - p[0]) / 6} ${q[1] + (r[1] - p[1]) / 6} ${r[0] - (s[0] - q[0]) / 6} ${r[1] - (s[1] - q[1]) / 6} ${r[0]} ${r[1]}`; } return d; };
   function word(p, s, x, y, f, c) { const T = JP.test(s) ? s.replace(/_/g, ' ') : s, b = Tex.layout(T); Tex.draw(p, T, x - b.w * f / 2, y - b.h * f / 2, f, { c }); }
-  const fig = (p, s) => { const f = readFig(s); p.sub2(8, 6, f.w - 16, f.h - 12, () => inner(p, f), 1); };
+  const fig = (p, s) => { const f = readFig(s); p.sub2(8, 6, f.w - 16, f.h - 12, () => f.e ? p.zoom(f.k, () => Mat.def(f.e.k).draw(p, f.e.o, f.W, f.H)) : inner(p, f), 1); };
   function inner(p, f) {
     const P = f.P, fw = f.w - 16, fh = f.h - 12, V = Object.values(P), names = t => t.match(new RegExp(PT, 'g')) || [], pt = n => P[n] || [0, 0], cx = V.reduce((a, v) => a + v[0], 0) / (V.length || 1), cy = V.reduce((a, v) => a + v[1], 0) / (V.length || 1), FS = 9.5;
     for (const pass of [0, 1, 2]) for (const t of f.L) {
@@ -28,8 +31,10 @@ const Fml = (() => {
       else if ((m = /^<([<|]?)(.+?)(?:=(.+))?$/.exec(t))) { if (pass !== 1) continue; const [a, b, c] = names(m[2]).map(pt), A = Math.atan2(a[1] - b[1], a[0] - b[0]); let D = Math.atan2(c[1] - b[1], c[0] - b[0]) - A; while (D > Math.PI) D -= Math.PI * 2; while (D < -Math.PI) D += Math.PI * 2;
         if (m[1] === '|') { const r = 5, u = [Math.cos(A) * r, Math.sin(A) * r], v = [Math.cos(A + D) * r, Math.sin(A + D) * r]; p.L([b[0] + u[0], b[1] + u[1], b[0] + u[0] + v[0], b[1] + u[1] + v[1], b[0] + v[0], b[1] + v[1]], { w: .7 }); } else for (let i = 0; i < (m[1] ? 2 : 1); i++) { const r = (Math.abs(D) < .5 ? 13 : 9) + i * 2.4, q = []; for (let j = 0; j <= 14; j++) q.push(b[0] + r * Math.cos(A + D * j / 14), b[1] + r * Math.sin(A + D * j / 14)); p.L(q, { w: .8, c: BLUE }); } if (m[3]) { const r = Math.abs(D) < .5 ? 20 : 16; word(p, m[3], b[0] + r * Math.cos(A + D / 2), b[1] + r * Math.sin(A + D / 2), FS, BLUE); } }
       else if ((m = /^(=+|\/+)(.+)$/.exec(t))) { if (pass !== 1) continue; const [a, b] = names(m[2]).map(pt), A = Math.atan2(b[1] - a[1], b[0] - a[0]), X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2, n = m[1].length; for (let i = 0; i < n; i++) { const s = (i - (n - 1) / 2) * 2.6, x = X + s * Math.cos(A), y = Y + s * Math.sin(A); if (m[1][0] === '=') p.L([x - 3 * Math.sin(A), y + 3 * Math.cos(A), x + 3 * Math.sin(A), y - 3 * Math.cos(A)], { w: .8 }); else p.L([x - 3 * Math.cos(A - .6), y - 3 * Math.sin(A - .6), x, y, x - 3 * Math.cos(A + .6), y - 3 * Math.sin(A + .6)], { w: .8 }); } }
-      else if ((m = /^t([-\d.]+),([-\d.]+):(.+)$/.exec(t))) { if (pass === 2) word(p, m[3], +m[1], +m[2], FS); }
-      else if ((m = /^\+([-\d.]+),([-\d.]+)(?::([^,]*),(.*))?$/.exec(t))) { if (pass !== 1) continue; const [x, y] = [+m[1], +m[2]]; p.A(4, y, fw - 4, y, { w: .8, h: 5 }); p.A(x, fh - 4, x, 4, { w: .8, h: 5 }); word(p, m[3] ?? 'x', fw - 7, y + 7, FS); const v = m[4] ?? 'y', jp = JP.test(v); word(p, v, jp ? x + 5 + Tex.layout(v).w * FS / 2 : x - 8, jp ? 7 : 8, FS); }
+      else if ((m = /^([tsl])([-\d.]+),([-\d.]+):(.+)$/.exec(t))) { if (pass === 2) { const z = m[1] === 't' ? FS : 7; word(p, m[4], +m[2] + (m[1] === 'l' ? Tex.layout(JP.test(m[4]) ? m[4].replace(/_/g, ' ') : m[4]).w * z / 2 : 0), +m[3], z); } }
+      else if ((m = /^d([-\d.]+),([-\d.]+)(?:,([\d.]+))?$/.exec(core))) { if (pass === 2) p.C(+m[1], +m[2], +(m[3] || 1.5), { f: o.c || 'ink', s: 0 }); }
+      else if ((m = /^b([-\d.]+),([-\d.]+),([\d.]+),([\d.]+)(?:#(\d))?:(.*)$/.exec(t))) { const [x, y, w, h] = m.slice(1, 5).map(Number); if (pass === 0 && m[5]) p.R(x - w / 2, y - h / 2, w, h, { f: TINT[m[5] - 1], s: 0, a: p.dark ? .3 : 1 }); if (pass === 1) p.R(x - w / 2, y - h / 2, w, h, { w: .8 }); if (pass === 2 && m[6]) { const L = m[6].split('|'), W = Math.max(...L.map(v => Tex.layout(v.replace(/_/g, JP.test(v) ? ' ' : '_')).w)), z = Math.min(7.5, (w - 3) / W, (h - 1) / L.length / 1.15); L.forEach((v, i) => word(p, v, x, y + (i - (L.length - 1) / 2) * z * 1.25, z)); } }
+      else if ((m = /^\+([-\d.]+),([-\d.]+)(?::([^,]*),(.*))?$/.exec(t))) { if (pass !== 1) continue; const [x, y] = [+m[1], +m[2]]; p.A(4, y, fw - 4, y, { w: .8, h: 5 }); p.A(x, fh - 4, x, 4, { w: .8, h: 5 }); const u = m[3] ?? 'x', uw = Tex.layout(u.replace(/_(?=[^{]*[\u3000-\u9fff])/g, ' ')).w * FS; word(p, u, Math.min(fw - 7, fw + 7 - uw / 2), y + 7, FS); const v = m[4] ?? 'y', jp = JP.test(v) || Tex.layout(v).w * FS > 13; word(p, v, jp ? x + 5 + Tex.layout(v).w * FS / 2 : x - 8, jp ? 7 : 8, FS); }
       else if ((m = new RegExp(`^((?:${PT}){2}):(.+)$`).exec(t))) { if (pass !== 2) continue; const [a, b] = names(m[1]).map(pt), X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = Tex.layout(m[2].replace(/_/g, ' ')).w * FS; let nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l; if (nx * (X - cx) + ny * (Y - cy) < 0) { nx = -nx; ny = -ny; } word(p, m[2], X + nx * (4 + w / 2 * Math.abs(nx) + 2.5 * Math.abs(ny)), Y + ny * 7.5, FS); }
       else { if (pass !== 1) continue; const a = names(core).map(pt); if (a.length < 2) continue; if (suf.includes('>')) p.A(...a[0].slice(0, 2), ...a[1].slice(0, 2), { ...o, h: 6 }); else p.L(a.flatMap(v => v.slice(0, 2)), o); }
     }
@@ -57,7 +62,7 @@ const Fml = (() => {
     const r = plan(o), c = o.fc && o.fc !== 'ink' ? o.fc : 'ink'; if (o.sh && o.sh !== 'f' && o.sh !== 'g' && o.box !== false) { p.R(1, 1, W - 2, H - 2, { f: 'bg', w: .7, c: '#9aa7c0' }); p.R(1, 1, 5, H - 2, { f: o.cc || BLUE, s: 0 }); }
     if (r.ty != null) { let x = r.P; if (o.ty) { p.D(Mat.kit.rr(x, r.ty + 1, 46, 20, 5), { f: o.cc || BLUE, s: 0 }); p.T(o.ty, x + 23, r.ty + 11.5, 12.5, { c: '#fff', b: 1 }); x += 56; } if (o.n) p.T(o.n, x, r.ty + 11.5, 17, { al: 'left', b: 1 }); }
     if (r.b) Tex.draw(p, o.s, r.bx, r.by, r.fs, { c }); if (r.t) text(p, r.t, r.P, r.xy, r.ts); if (r.g) p.sub2(r.gx, r.gy, r.g.w * SC, r.g.h * SC, () => scaled(p, () => fig(p, o.fg)));
-  }, { wait: () => Tex.ok ? undefined : Tex.load(), o: { s: 'x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}', sh: 'f' }, items: [['数式を書く', {}]], ask: 1, f: [['s', '式', 'tex'], ['sh', '出し方', 'sel', [['f', '式だけ'], ['n', '名前と式'], ['a', '名前、式、説明'], ['g', '図だけ']], '', 'f'], ['sz', '式の大きさ', 'rng', .5, 3, .1, 1], ['ts', '説明の大きさ', 'rng', .6, 2, .1, 1, o => o.sh === 'a'], ['n', '名前', 'text', '', '', '', '', o => o.sh === 'n' || o.sh === 'a'], ['x', '説明($ と $ の間は式になります)', 'area', 4, '', '', '', o => o.sh === 'a'], ['fc', '式の色', 'color', 'ink'], ['cc', '見出しの色', 'color', BLUE, '', '', BLUE, o => o.sh === 'n' || o.sh === 'a'], ['box', '枠をつける', 'tog', '', '', '', true, o => o.sh === 'n' || o.sh === 'a']] });
+  }, { wait: o => { const L = [Tex.ok ? 0 : Tex.load(), o?.fg?.[0] === '&' && !matOf(o.fg) ? Mat.extra() : 0].filter(Boolean); return L.length ? Promise.all(L) : undefined; }, o: { s: 'x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}', sh: 'f' }, items: [['数式を書く', {}]], ask: 1, f: [['s', '式', 'tex'], ['sh', '出し方', 'sel', [['f', '式だけ'], ['n', '名前と式'], ['a', '名前、式、説明'], ['g', '図だけ']], '', 'f'], ['sz', '式の大きさ', 'rng', .5, 3, .1, 1], ['ts', '説明の大きさ', 'rng', .6, 2, .1, 1, o => o.sh === 'a'], ['n', '名前', 'text', '', '', '', '', o => o.sh === 'n' || o.sh === 'a'], ['x', '説明($ と $ の間は式になります)', 'area', 4, '', '', '', o => o.sh === 'a'], ['fc', '式の色', 'color', 'ink'], ['cc', '見出しの色', 'color', BLUE, '', '', BLUE, o => o.sh === 'n' || o.sh === 'a'], ['box', '枠をつける', 'tog', '', '', '', true, o => o.sh === 'n' || o.sh === 'a']] });
   const scaled = (p, f) => p.zoom(SC, f);
 
   /* ---- 式を書く欄: ボタンで形を入れる。▢ が次に書く所 ---- */
@@ -74,14 +79,15 @@ const Fml = (() => {
 
   /* ---- 公式集 ---- */
   const FILES = ['math1', 'math2', 'phys', 'chem', 'bio', 'info', 'geo', 'hist', 'civ', 'hum'], ALL = [], LV = { 小: '小学校', 中: '中学校', 高: '高校', 大: '大学' }, TY = { 公: '公式', 定: '定義', 理: '定理', 法: '法則', 性: '性質', 例: '覚え方', 事: '知識' };
-  let sub = '', job = null;
+  let sub = '', job = null, more = {}; /* 図だけを別にまとめたもの(fdata/figs.js)。キーは「教科¦名前」 */
+  const figsOf = T => { let s = ''; for (const l of T.split('\n')) { if (l[0] === '#') { s = l.slice(1).trim(); continue; } const i = l.indexOf('¦'); if (i > 0) more[s + '¦' + l.slice(0, i)] = l.slice(i + 1); } };
   /* 1 行 1 件: 「学年と種類¦名前¦式¦説明¦図」。# で始まる行は分野 */
   const book = (s, T, part = 0) => { let f = ''; sub = s; for (const l of T.split('\n')) { if (!l.trim()) continue; if (l[0] === '#') { f = l.slice(1).trim(); continue; } const [k, n, t, x, g] = l.split('¦'); ALL.push({ s, f, part, lv: k[0], ty: TY[k[1]], n: n.trim(), t: (t || '').trim(), x: (x || '').trim(), g: (g || '').trim() }); } };
-  const load = () => job = job || Promise.all([Tex.load(), ...FILES.map(f => script(`fdata/${f}.js`))]).then(() => { const o = '数学 物理 化学 生物 地学 情報 地理 歴史 公民 経済 法律 心理・教育 国語・英語 音楽・体育・家庭'.split(' '), r = s => { const i = o.indexOf(s); return i < 0 ? 99 : i; }; ALL.sort((a, b) => r(a.s) - r(b.s) || a.part - b.part); }).catch(e => { job = null; ALL.length = 0; throw e; });
+  const load = () => job = job || Promise.all([Tex.load(), ...[Mat.extra(), script('fdata/figs.js')].map(x => x?.catch?.(() => 0)), ...FILES.map(f => script(`fdata/${f}.js`))]).then(() => { for (const r of ALL) r.g ||= more[r.s + '¦' + r.n] || ''; const o = '数学 物理 化学 生物 地学 情報 地理 歴史 公民 経済 法律 心理・教育 国語・英語 音楽・体育・家庭'.split(' '), r = s => { const i = o.indexOf(s); return i < 0 ? 99 : i; }; ALL.sort((a, b) => r(a.s) - r(b.s) || a.part - b.part); }).catch(e => { job = null; ALL.length = 0; throw e; });
   const GR = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', theta: 'θ', lambda: 'λ', mu: 'μ', pi: 'π', rho: 'ρ', sigma: 'σ', omega: 'ω', Omega: 'Ω', varphi: 'φ', phi: 'φ', times: '×', cdot: '・', leqq: '≦', geqq: '≧', le: '≦', ge: '≧', ne: '≠', neq: '≠', infty: '∞', angle: '∠', triangle: '△', to: '→', in: '∈', degree: '°', pm: '±', varepsilon: 'ε', epsilon: 'ε', eta: 'η', nu: 'ν', tau: 'τ', chi: 'χ', psi: 'ψ', Phi: 'Φ', hbar: 'ℏ', Rightarrow: '⇒', perp: '⊥', parallel: '∥', cap: '∩', cup: '∪', subset: '⊂', approx: '≈', equiv: '≡', partial: '∂', nabla: '∇', circ: '∘' };
   const sm = (a, b) => Object.fromEntries([...a].map((c, i) => [c, [...b][i]])), SMALL = { '^': sm('0123456789+-−()nixyabcdekmprst', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁽⁾ⁿⁱˣʸᵃᵇᶜᵈᵉᵏᵐᵖʳˢᵗ'), _: sm('0123456789+-−()aeijkmnoprstx', '₀₁₂₃₄₅₆₇₈₉₊₋₋₍₎ₐₑᵢⱼₖₘₙₒₚᵣₛₜₓ') };
   const plain = s => s.replace(/\$([^$]*)\$/g, (_, m) => m.replace(/\\frac(\w)(\w)/g, '$1/$2').replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)').replace(/\\sqrt\{([^{}]*)\}/g, '√($1)').replace(/\\(text|mathrm|vec|overline|bar|hat|ch|boldsymbol|mathbb|mathbf|operatorname)\{([^{}]*)\}/g, '$2').replace(/\\([A-Za-z]+)/g, (_, k) => GR[k] ?? { cdots: '⋯', ldots: '…', dots: '…', int: '∫', sum: '∑', prod: '∏', tilde: '', lim: 'lim', partial: '∂', nabla: '∇', infty: '∞' }[k] ?? k).replace(/\\[,;: ]/g, ' ').replace(/([\^_])(?:\{([^{}]*)\}|(.))/g, (z, k, a, b) => { const t = [...(a ?? b)].map(c => SMALL[k][c]); return t.every(Boolean) ? t.join('') : a?.length > 1 ? `${k}(${a})` : z; }).replace(/[{}\\]/g, '')).replace(/↵/g, ' ');
-  const el = (r, sh) => { const o = { sh, s: r.t }; if (sh !== 'f') { o.n = r.n; o.ty = r.ty; if (r.g) o.fg = r.g; if (sh === 'a' && r.x) o.x = r.x; } return Mat.make('fml', o); };
+  const el = (r, sh) => { if (sh === 'g' && r.g[0] === '&' && matOf(r.g)) return Mat.make(matOf(r.g).k, matOf(r.g).o); const o = { sh, s: r.t }; if (sh !== 'f') { o.n = r.n; o.ty = r.ty; if (r.g) o.fg = r.g; if (sh === 'a' && r.x) o.x = r.x; } return Mat.make('fml', o); };
   const fold = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・=\-]/g, '');
   async function open(q0 = '') {
     const st = Ed.S.fbook = { s: '数学', f: '', l: '', ...Ed.S.fbook }, body = h('div', { className: 'fbody' }), head = h('div', { className: 'phead' }), cnt = h('p', { className: 'note' }); let io = null, q = q0, tm = 0;
@@ -101,5 +107,5 @@ const Fml = (() => {
     };
     bar(); draw();
   }
-  return { open, field, book, load, all: ALL, readFig, plain };
+  return { open, field, book, figs: figsOf, load, all: ALL, readFig, plain };
 })();
