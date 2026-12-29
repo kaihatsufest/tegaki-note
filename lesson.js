@@ -393,14 +393,19 @@ const Lesson = (() => {
   ] }; };
 
   /* モーツァルト「トルコ行進曲」全曲。楽譜のデータは turca.js(先に読み込む) */
-  const turca = () => { day(); const pages = [];
-    for (let i = 0; i < Turca.sys.length; i += 2) pages.push(page(Pl, g => {
-      if (!i) { g.T('トルコ行進曲', 40, 14, 38, { b: true }); g.T('モーツァルト ピアノソナタ K.331 第 3 楽章', 320, 30, 20, { c: GRAY }); g.T('▶ で演奏(約 4 分)。もう一度押すと停止', 800, 32, 18, { c: BLUE }); }
-      else g.T(`トルコ行進曲　${i / 2 + 1} ページ　▶ を押すと、その段から演奏します`, 40, 30, 20, { c: GRAY });
-      Turca.sys.slice(i, i + 2).forEach((s, k) => { const y = 76 + k * 312, o = { t: i + k ? '' : '2/4', key: s.key, ly: false, tw: 96, bpm: 120, piece: 'turca', sys: i + k };
-        g.M('staff', { ...o, s: s.r, snd: true }, 30, y, 1.3); g.M('staff', { ...o, s: s.l, clef: 'bass', snd: false }, 30, y + 140, 1.3); });
-    }));
-    return { title: 'トルコ行進曲(モーツァルト)', cover: { c: '#d92b2b', p: 'wave' }, pages };
+  const turca = () => { day(); const pages = [], W = 1120, z = 716 / W, B = Turca.bar, Q = B.map(([r, l, r2, l2, key, end, num, mid]) => ({ r, l, r2, l2, key, end, num, mid })), S = [];
+    for (const [a, b] of Score.lines(Q, W - 42 + 14)) {
+      const o = { t: a ? '' : '2/4', key: Q[a].key, W, bpm: 120, piece: 'turca2', b: [a, b], snd: true }, J = k => { const L = []; let any = false; for (let i = a; i < b; i++) { const e = i === b - 1 ? Q[i].end === ':|:' ? ':|' : Q[i].end === '|:' ? '|' : Q[i].end : Q[i].end; if (i === a && a && /\|:$/.test(Q[a - 1].end)) L.push('|:'); if (Q[i][k]) any = true; L.push(Q[i][k] || 'S:4', e); } return any ? L.join(' ') : ''; };
+      for (const k of ['r', 'l', 'r2', 'l2']) { const s = J(k); if (s) o[k] = s; } if (a) { o.bar = Q[a].num + (Q[a].mid ? 1 : 0); if (Q[a].mid) o.mid = 1; } else o.tempo = 'Alla Turca　Allegretto'; if (Q[b] && Q[b].key !== Q[a].key) o.ck = Q[b].key;
+      const c = s => (String(s).match(/\(/g) || []).length - (String(s).match(/\)/g) || []).length, up = k => { let n = 0; for (let i = 0; i < a; i++) n += c(Q[i][k]); return n > 0; }; if (up('r')) o.cr = 1; if (up('l')) o.cl = 1; S.push([o, Score.system(o).H * z]);
+    }
+    const H = 1123, G = 14, rows = [[]]; let y = 128; for (const s of S) { if (y + s[1] > H - 44) { rows.push([]); y = 44; } rows[rows.length - 1].push(s); y += s[1] + G; }
+    rows.forEach((R, i) => pages.push(page(Pl, g => {
+      if (!i) { const u = Ink.measure('トルコ行進曲', 38, true), v = Ink.measure('W. A. モーツァルト', 16); g.T('トルコ行進曲', (794 - u) / 2, 26, 38, { b: true, w: u + 10 }); g.T('ピアノソナタ 第 11 番 K.331 第 3 楽章', 40, 92, 16, { c: GRAY, w: 400 }); g.T('W. A. モーツァルト', 750 - v, 92, 16, { c: GRAY, w: v + 8 }); }
+      const y0 = i ? 44 : 128, sum = R.reduce((a, s) => a + s[1], 0), gap = i < rows.length - 1 && R.length > 1 ? (H - 44 - y0 - sum) / (R.length - 1) : G + 6; let y = y0; for (const [o, h] of R) { g.M('grand', o, 36, y, z); y += h + gap; }
+      g.T(String(i + 1), 390, 1090, 15, { c: GRAY, w: 40 });
+    })));
+    return { title: 'トルコ行進曲(モーツァルト)', size: 'p', cover: { c: '#d92b2b', p: 'wave' }, pages };
   };
 
   return { turca, music, geo, quake, meiji, english, circle, pyth, gauss, quad, motion };

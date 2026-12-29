@@ -162,3 +162,7 @@ turca.js(トルコ行進曲の音のデータ)
   データ: Craig Stuart Sapp 氏の Humdrum 版から変換
   https://github.com/craigsapp/mozart-piano-sonatas
   CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0 (非営利に限る)
+
+score.js(楽譜の音符や記号の形)
+  Bravura (https://github.com/steinbergmedia/bravura, SIL Open Font License 1.1) の字形の輪郭。
+  Copyright (c) Steinberg Media Technologies GmbH
