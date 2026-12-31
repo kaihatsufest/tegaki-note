@@ -45,7 +45,8 @@ const Assist = (() => {
 
   /* ---- 計算 ---- */
   const sid = els => els.map(e => e.id).join();
-  function readCalc(n, els, env, fx, o = {}) { const s = els.map(pts), m = new Map(s.map((q, i) => [q, els[i].id])), fix = fx && Object.keys(fx).length ? g => fx[g.map(q => m.get(q)).join()] : null; return Hand.read(n, s, { calc: true, vars: new Set([...Object.keys(env).map(c => Algebra.GREEK[c] || c), ...o.vars || []]), fix, ok: o.ok || ((row, st) => { if (/(^|[^\\a-zA-Z0-9])[l1|]\s*i\s*[mn](?![a-z])/.test(Algebra.rowTex(row))) throw Error('lim の下を読めません'); return Algebra.solve(row, env, true, st); }) }); }
+  /* 数式キーボードで直した式(fx.ed)があれば、読み取りの代わりに使う。手書きが変わったら使わない */
+  function readCalc(n, els, env, fx, o = {}) { if (fx?.ed && fx.src === sid(els)) { const base = keep('E' + fx.src, () => Hand.read(n, els.map(pts), { calc: true })), row = JSON.parse(JSON.stringify(fx.ed)), r = { row, tex: Algebra.rowTex(row), score: 0, tot: 0, calc: true, list: base?.list || [], ed: 1 }, ok = o.ok || ((q, st) => Algebra.solve(q, env, true, st)); try { r.val = ok(row, false); } catch (e) { r.err = e; } return r; } if (fx?.ed) fx = null; const s = els.map(pts), m = new Map(s.map((q, i) => [q, els[i].id])), fix = fx && Object.keys(fx).length ? g => fx[g.map(q => m.get(q)).join()] : null; return Hand.read(n, s, { calc: true, vars: new Set([...Object.keys(env).map(c => Algebra.GREEK[c] || c), ...o.vars || []]), fix, ok: o.ok || ((row, st) => { if (/(^|[^\\a-zA-Z0-9])[l1|]\s*i\s*[mn](?![a-z])/.test(Algebra.rowTex(row))) throw Error('lim の下を読めません'); return Algebra.solve(row, env, true, st); }) }); }
   const letters = r => { const s = new Set(); (function go(r) { for (const n of r.L) { if (n.t === 'id' && /^[a-zA-Z]$/.test(n.c)) s.add(n.c); else if (n.t === 'id' && Algebra.TOG[n.c] && n.c !== '\\pi') s.add(Algebra.TOG[n.c]); for (const k of ['a', 'b', 'k', 'lo', 'hi']) if (n[k] && n[k].L) go(n[k]); if (n.rows) n.rows.flat().forEach(go); } })(r); return s; };
   /* 左辺が決まりを表す形か: 文字 1 つ、f(x)、a に添え字、dy/dx など。答えは書かない */
   const isL = n => n && n.t === 'id' && (/^[a-zA-Z]$/.test(n.c) || Algebra.TOG[n.c]), nameOf = n => Algebra.TOG[n.c] || n.c;
@@ -91,9 +92,9 @@ const Assist = (() => {
   const fxs = new Map(), info = new Map(); // fxs: 「=」ごとの、本人が直した読み方
   async function calc(p, eq, old, o = {}) { // o.quiet: 書き直しへの追従、o.fx: 直した読み方、o.force: 同じ式でも計算し直す
     let n; try { n = await net(); } catch { return fail(); } if (!p.els.some(e => e.id === eq.ids[0])) return; const all = eqs(p, n), me = all.find(q => q.ids.join() === eq.ids.join()) || eq, L = side(p, me, -1, all, n); if (!L.els.length || L.els.length > 90) return old && drop(p, old);
-    const fx = o.fx || old?.hw.fx || fxs.get(me.ids.join()), had = fx && Object.keys(fx).length; if (o.fx) fxs.set(me.ids.join(), fx); let r = readCalc(n, L.els, {}, fx); if (!r) return; const I = () => ({ r, A: r.val?.list || [], eq: me, L, fx }); last = I();
+    const fx = o.fx || old?.hw.fx || fxs.get(me.ids.join()), had = fx && (fx.ed ? fx.src === sid(L.els) : Object.keys(fx).length); if (o.fx) fxs.set(me.ids.join(), fx); let r = readCalc(n, L.els, {}, fx); if (!r) return; const I = () => ({ r, A: r.val?.list || [], eq: me, L, fx }); last = I();
     const V = r.val ? new Set([...Algebra.vars(r.val.v), ...letters(r.row)]) : letters(r.row); let env = {}, raw = null, subs = null; if (V.size && !defn(r.row)) { env = envOf(p, n, all, me, V); if (Object.keys(env).length) { const z = readCalc(n, L.els, env, fx); if (z?.val) { if (Algebra.vars(z.val.v).size) subs = z.val; else { raw = r.val; r = z; } } } }
-    if (!r.val) { const bad = /読め|残って|できません$/.test(r.err?.message || ''); if (!o.quiet && r.err && r.list.length > 2 && (had || r.score > (bad ? -1.5 : -2))) pill(p, me.b, [h('span', {}, bad ? '式を読み取れませんでした' : r.err.message)], { fix: I(), old }); return old && drop(p, old); }
+    if (!r.val) { const bad = !r.ed && /読め|残って|できません$/.test(r.err?.message || ''); if (old) drop(p, old); if (!o.quiet && r.err && (r.ed || r.list.length > 2) && (had || r.score > (bad ? -1.5 : -2))) pill(p, me.b, [h('span', {}, bad ? '式を読み取れませんでした' : r.ed && holes(r.row) ? '式に空いている所があります' : r.err.message)], { fix: I(), ms: 20000 }); return; }
     if (!had && (r.score < -2.2 || r.list.length < 2 && !Object.keys(env).length)) return old && drop(p, old); let A = r.val.list; if (!A.length) return;
     if (raw && Object.keys(env).some(k => V.has(k)) && Algebra.vars(raw.v).size) { const q = raw.list.find(a => a.k !== 'x') || raw.list[0]; if (q && !raw.list.idle && !A.some(a => a.t === q.t)) A = [...A, { ...q, k: 'L' }]; } if (subs && !A.some(a => a.t === subs.list[0].t)) A = Object.assign([...A, { ...subs.list[0], k: 'S' }], { idle: A.idle }); r.val.list = A; // 値の分からない文字が残るときは、文字のまま答える
     if (A.idle || defn(r.row)) { if (old) return hold(p, old); const M = defn(r.row) ? [] : A.filter(a => a.k !== 'x'); info.set('=' + me.ids.join(), I()); if (!o.quiet && !defn(r.row) && (M.length || had || r.list.length > 2)) idle(p, me, L, M, I()); return; } // これ以上は計算できない式
@@ -102,7 +103,6 @@ const Assist = (() => {
     return put(p, me, L, a, c, { fx }, I());
   }
   let last = null;
-  const LOOK = { z: ['2'], 2: ['z'], 1: ['l', '7'], l: ['1'], 7: ['1'], 0: ['o'], o: ['0'], 5: ['s'], s: ['5'], 9: ['q', 'g'], q: ['9'], g: ['9'], 6: ['b'], b: ['6'], x: ['\\times'], '\\times': ['x'], u: ['v'], v: ['u'], t: ['+'], '+': ['t'], y: ['4'], 4: ['y'], a: ['\\alpha'], '\\alpha': ['a'], n: ['\\pi'], w: ['\\omega'], '\\omega': ['w'], p: ['\\rho'] }; // 直すときに、いつも先に出す似た字
   /* 答えの字の大きさは、読み取った数字や文字の高さに合わせる(かっこや ∫ の高さでは決めない) */
   function sizeOf(r, h) { const A = [], B = []; for (const q of r?.list || []) { if (/^[0-9A-Zbdfhkltyβθλ]$|theta|beta|lambda/.test(q.c)) A.push(H(q.b)); else if (/^[a-z]$|pi|alpha/.test(q.c)) B.push(H(q.b) * 1.3); } const V = (A.length ? A : B).sort((a, b) => a - b); return V.length ? Math.max(h * .55, Math.min(h * 1.15, V[Math.floor(V.length * .7)])) : h; }
   function put(p, me, L, a, c, extra, I) { let el = make(me, a, sizeOf(I.r, L.h), c, sid(L.els), extra); el = lay1(p, el, me, L); info.set(el.id, I); ansPill(p, el); return el; }
@@ -121,10 +121,10 @@ const Assist = (() => {
   let ct = 0; const dirty = new Set(); function changed(p) { if (!p.els.some(e => e.hw)) return; dirty.add(p); clearTimeout(ct); ct = setTimeout(async () => { const D = [...dirty]; dirty.clear(); for (const p of D) for (const r of cdOf(p)) { if (!p.els.includes(r)) continue; const es = r.hw.e.map(i => p.els.find(e => e.id === i)); if (es.some(e => !e)) { drop(p, r); continue; } if (r.hw.col) { const n = r.hw.src.split(','); if (n.some(i => !p.els.find(e => e.id === i))) { drop(p, r); if (O().calc) column(p, es[0]); } continue; } const q = pairOf(...es); if (q) await calc(p, q, r, { quiet: true }); } }, 260); }
 
   /* ---- 答えの下に出す小さな帯 ---- */
-  let box = null, bt = 0, mark = null; function hide() { clearTimeout(bt); box?.remove(); box = null; mark?.remove(); mark = null; }
+  let box = null, bt = 0, mark = null; function hide() { clearTimeout(bt); box?.remove(); box = null; mark?.forEach(m => m.remove()); mark = null; }
   const fg = () => getComputedStyle(document.body).color, fx1 = (t, f = 17) => { try { return Fml.face(t, f, fg()); } catch { return h('span', {}, t); } };
   function pill(p, b, kids, o = {}) {
-    hide(); const i = Ed.P.indexOf(p); if (i < 0) return; const [x, y] = Ed.toScr(i, (b[0] + b[2]) / 2, b[3]), st = $('#stage'); if (o.fix) kids.push(btn('読み取りを直す', () => fixPop(p, o.fix, o.old))); kids.push(h('button', { type: 'button', className: 'btn', 'aria-label': '閉じる', onclick: hide }, '×'));
+    hide(); const i = Ed.P.indexOf(p); if (i < 0) return; const [x, y] = Ed.toScr(i, (b[0] + b[2]) / 2, b[3]), st = $('#stage'); if (o.fix) kids.push(btn('式を直す', () => edit(p, o.fix, o.old), 'main')); { const q = kids.find(k => k.className === 'ql'), z = kids.find(k => /^式を直す$/.test(k.textContent)); if (q && z) { q.onclick = () => z.click(); q.style.cursor = 'pointer'; kids.splice(kids.indexOf(z), 1); kids.splice(kids.indexOf(q) + 1, 0, z); } } // 式を押しても直せる kids.push(h('button', { type: 'button', className: 'btn', 'aria-label': '閉じる', onclick: hide }, '×'));
     box = h('div', { className: 'hwp', role: 'toolbar', 'aria-label': '読み取った結果', onpointerdown: e => e.stopPropagation() }, kids); st.append(box); const r = box.getBoundingClientRect(), [SW, SH] = Ed.size; box.style.left = Math.max(6, Math.min(SW - r.width - 6, x - r.width / 2)) + 'px'; box.style.top = Math.max(6, Math.min(SH - r.height - 6, y + 14)) + 'px'; bt = setTimeout(() => { if (!document.querySelector('.pop')) hide(); }, o.ms || 9000);
   }
   const nm = a => a.k === 'L' ? '文字のまま' : a.k === 'S' ? '分かる値を入れる' : a.k === 'x' && /\\frac/.test(a.t) ? '分数' : a.k === 'x' && a.t.includes('\\sqrt') ? '√のまま' : a.k === 'x' && a.t.includes('\\pi') ? 'πのまま' : a.k === 'x' && Object.keys(Algebra.KIND).length && /[a-z]/i.test(a.t) ? 'まとめた形' : Algebra.KIND[a.k] || 'そのまま';
@@ -134,36 +134,48 @@ const Assist = (() => {
     if (I.A.length > 1) for (const a of I.A) kids.push(h('button', { type: 'button', className: 'btn', 'aria-pressed': String(same(cur, a)), onclick: () => {
       const e = p.els.find(x => x.id === cur.id); if (!e) return; const nw = make({ ids: e.hw.e, b: [0, 0, 0, 0] }, a, (e.hw.fs || fsOf(e)) / SZ, isF(e) ? e.o.fc : e.c, e.hw.src, { ...e.hw, k: a.k }), q = { ...at(nw, xOf(e), yOf(e)), id: e.id, ts: e.ts }, all = eqs(p), me = !e.hw.col && all.find(x => x.ids.join() === e.hw.e.join()), L = me && side(p, me, -1, all, now), z = L?.els.length ? lay1(p, q, me, L) : (() => { const n = fit(p, q); X.setEls(p, p.els.map(x => x.id === e.id ? n : x), Ink.boxAll([e, n])); return n; })(); if (z) ansPill(p, z);
     } }, nm(a)));
-    if (I.r) kids.push(btn('読み取りを直す', () => fixPop(p, I, cur))); kids.push(btn('答えを消す', () => { X.setEls(p, p.els.filter(e => e.id !== el.id), Ink.box(cur)); hide(); }, 'red')); pill(p, Ink.box(cur), kids);
+    if (I.r) kids.push(btn('式を直す', () => edit(p, I, cur), 'main')); kids.push(btn('答えを消す', () => { X.setEls(p, p.els.filter(e => e.id !== el.id), Ink.box(cur)); hide(); }, 'red')); pill(p, Ink.box(cur), kids);
   }
   function idle(p, me, L, M, I) { pill(p, uni([L.b, me.b]), [seen(I.r), M.length ? null : h('span', {}, 'これ以上はまとめられません'), ...M.map(a => btn(nm(a), () => { hide(); if (p.els.some(e => e.id === me.ids[0])) put(p, me, L, a, me.els[1].c, { k: a.k, fx: I.fx }, I); }))].filter(Boolean), { fix: I }); }
 
-  /* ---- 読み取りを直す ---- 1 字ずつ選び直す。直した字の形は端末の中に覚えて、次から使う */
-  const TABS = [['数字と記号', [...'0123456789', '+', '-', '\\times', '\\div', '\\pm', '=', '.', ',', '(', ')', '|', '[', ']', '!', '\\%', '/', '\\sqrt', '\\int', '\\iint', '\\Sigma', '\\rightarrow', '\\infty', '\\partial']], ['英字', [...'abcdefghijklmnopqrstuvwxyz', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']], ['ギリシャ文字', 'pi theta alpha beta gamma delta epsilon zeta eta kappa lambda mu nu xi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Xi Pi Phi Psi Omega'.split(' ').map(c => '\\' + c)]];
-  const SHOW = { '\\times': '×', '\\div': '÷', '\\sqrt': '√', '-': '−', '\\%': '%', '\\le': '≦', '\\ge': '≧', '\\ne': '≠', '\\pm': '±', '\\mp': '∓', '\\rightarrow': '→', '\\infty': '∞', '\\int': '∫', '\\iint': '∬', '\\Sigma': 'Σ', '\\Pi': 'Π', '\\partial': '∂', '\\cdot': '・', '\\pi': 'π', '\\theta': 'θ' }, sh = c => SHOW[c] || Algebra.TOG[c] || c.replace(/^\\/, '');
+  /* ---- 式を直す ---- 数式キーボード(mathed.js)で、読み取った式をそのまま書きかえる。似た字の候補から選んだ字の形は端末の中に覚えて、次から使う */
   function teach(c, els) { // 0〜100 の目盛りに縮めて覚える
     const s = els.map(pts), [a, b, x, y] = Hand.bbox(s), k = 100 / Math.max(x - a, y - b, 1), o = O(); const q = { c, s: s.map(q => { const n = q.length / 2, d = Math.max(1, n / 28), r = []; for (let i = 0; i < n - 1; i += d) { const j = Math.floor(i) * 2; r.push(Math.round((q[j] - a) * k), Math.round((q[j + 1] - b) * k)); } r.push(Math.round((q[n * 2 - 2] - a) * k), Math.round((q[n * 2 - 1] - b) * k)); return r; }) };
     S.hw.my = [...(o.my || []), q].slice(-60); Ed.saveSet(); Hand.learn(S.hw.my); memo.clear();
   }
-  async function fixPop(p, I, el) {
-    clearTimeout(bt); const n = await net(), row = h('div', { className: 'hwr' }), alt = h('div', { className: 'hwr' }), more = h('div', {}), note = h('p', { className: 'note' }), top = h('div', { className: 'hwf' }); let tab = I.r.list.some(q => /^[a-zA-Z]$/.test(q.c)) ? 1 : 0; // 数字だけの式なら、数字の一覧から
-    const spot = q => { mark?.remove(); mark = null; const E = q.k.map(i => I.L.els[i]).filter(Boolean), i = Ed.P.indexOf(p); if (!E.length || i < 0) return; const b = uni(E.map(bx)), A = Ed.toScr(i, b[0], b[1]), B = Ed.toScr(i, b[2], b[3]); mark = h('i', { className: 'hwm', style: { left: A[0] - 5 + 'px', top: A[1] - 5 + 'px', width: B[0] - A[0] + 10 + 'px', height: B[1] - A[1] + 10 + 'px' } }); $('#stage').append(mark); };
-    const go = async (fx, say) => { // 直した読み方で計算し直し、窓は開いたままにする
-      const cur = el && p.els.find(e => e.id === el.id); last = null; const z = await calc(p, I.eq, cur, { fx, quiet: true, force: true }); if (z) el = z; const J = z && info.get(z.id) || last; if (J) I = J; I.fx = fx; paint(); note.textContent = say; };
-    const paint = () => {
-      const now = el && p.els.find(e => e.id === el.id), a = I.r.val && !I.A.idle && I.A[0]; top.replaceChildren(fx1(Algebra.rowTex(I.r.row) + '=' + (now && isF(now) ? now.o.s : a ? texOf(a) : ''), 20)); alt.replaceChildren(); more.replaceChildren(); mark?.remove(); mark = null; note.textContent = 'まちがっている字を押してください。';
-      row.replaceChildren(...I.r.list.map((q, i) => h('button', { type: 'button', className: 'btn', onclick: e => { row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); pick(q, i); } }, sh(q.c))));
-    };
-    const key = q => q.k.map(i => I.L.els[i]?.id).join();
-    function pick(q, i) {
-      spot(q); note.textContent = `「${sh(q.c)}」と読みました。正しい字を選んでください。次からは、この形をその字として読みます。`; const nx = I.r.list[i + 1], set = c => { if (n.ix.has(c)) teach(c, q.k.map(i => I.L.els[i])); go({ ...I.fx, [key(q)]: c }, `「${sh(c)}」に直しました。ほかにもあれば、続けて直せます。`); };
-      const one = c => btn(sh(c), () => set(c)); alt.replaceChildren(...[...new Set([...(LOOK[q.c] || []), ...q.alt.map(a => a[0])])].filter(c => c !== q.c).slice(0, 7).map(one));
-      const grid = h('div', { className: 'hwr hwg' }), fill = v => { tab = v; grid.replaceChildren(...TABS[v][1].filter(c => n.ix.has(c) || n.ix.has(c.toLowerCase())).map(one)); }; fill(tab);
-      const ops = h('div', { className: 'hwr' }, nx && q.k.length + nx.k.length < 5 ? btn(`次の「${sh(nx.c)}」と合わせて 1 字にする`, () => { const k = [...q.k, ...nx.k]; const fx = { ...I.fx, [key(q)]: '', [key(nx)]: '' }; go({ ...fx, [k.map(i => I.L.els[i]?.id).join()]: q.k.length === 1 && nx.k.length === 1 && q.c === '-' && nx.c === '-' ? '=' : guess(k) }, '1 字に合わせました。ちがう字なら、もう一度押して選んでください。'); }) : null, q.k.length > 1 ? btn('別々の字に分ける', () => go({ ...I.fx, [key(q)]: '' }, '分けました。ちがう字があれば、押して選んでください。')) : null);
-      more.replaceChildren(seg(TABS.map((t, i) => [i, t[0]]), tab, fill, '字の種類'), grid, ops);
-    }
-    const guess = k => { const s = k.map(i => pts(I.L.els[i])), v = Hand.run(n, Hand.rast(s), Hand.ext(s, Math.max(1, I.L.h))); let b = -1e9, c = 'x'; v.forEach((a, i) => { if (a > b && n.labels[i] !== '#junk' && n.labels[i] !== '?') { b = a; c = n.labels[i]; } }); return c; };
-    paint(); pop(box || $('#stage'), top, row, note, alt, more); const f = popClose; if (f) { popClose = Object.assign(() => { f(); mark?.remove(); mark = null; const z = el && p.els.find(e => e.id === el.id); if (z) ansPill(p, z); else hide(); }, { anchor: f.anchor }); }
+  const kb = async () => { try { await script('mathed.js'); } catch { toast('数式キーボードを読み込めませんでした。通信を確かめて、もう一度押してください'); throw 0; } return MathEd; };
+  const holes = r => r.L.some(n => ['a', 'b', 'k', 'lo', 'hi'].some(k => n[k]?.L && (!n[k].L.length || holes(n[k]))) || n.rows?.some(q => q.some(c => !c.L.length || holes(c))));
+  function preview(row, env) { // キーボードの中に出す答え
+    if (!row.L.length) return { note: '' }; if (holes(row)) return { note: '□ の中を書くと、ここに答えが出ます' }; if (row.L.some(n => n.t === 'op' && REL.has(n.c))) return { note: '「完了」を押すと、解き方を選べます' };
+    try { let v = Algebra.solve(row, {}, true, false); const V = Algebra.vars(v.v); if (V.size && Object.keys(env).some(k => V.has(k))) { const z = Algebra.solve(row, env, true, false); if (!Algebra.vars(z.v).size) v = z; } return v.list.idle ? { note: 'これ以上はまとめられません' } : { tex: texOf(v.list[0]) }; } catch (e) { return { note: /[ぁ-ん]/.test(e.message || '') && !/読め|残って/.test(e.message) ? e.message : 'つづきを書くと、ここに答えが出ます' }; }
+  }
+  const markAll = (p, L) => k => { mark?.forEach(m => m.remove()); mark = null; if (!k) return; const E = k.map(i => L[i]).filter(Boolean), i = Ed.P.indexOf(p); if (!E.length || i < 0) return; const b = uni(E.map(bx)), A = Ed.toScr(i, b[0], b[1]), B = Ed.toScr(i, b[2], b[3]); const m = h('i', { className: 'hwm', style: { left: A[0] - 5 + 'px', top: A[1] - 5 + 'px', width: B[0] - A[0] + 10 + 'px', height: B[1] - A[1] + 10 + 'px' } }); $('#stage').append(m); mark = [m]; };
+  async function edit(p, I, el) {
+    clearTimeout(bt); let n, M; try { n = await net(); M = await kb(); } catch { return; } const src = sid(I.L.els), env = envOf(p, n, eqs(p, n), I.eq), b = uni([I.L.b, I.eq.b]), i = Ed.P.indexOf(p); hide();
+    M.open({ row: I.r.row, read: !I.r.ed, calc: row => preview(row, env), mark: markAll(p, I.L.els), shown: H => Ed.above(i, b[1], b[3], H), pick: (c, k) => { if (n.ix.has(c)) teach(c, k.map(i => I.L.els[i]).filter(Boolean)); },
+      altName: innerWidth < 600 ? '数式にする' : '手書きを数式に置きかえる', alt: row => { const v = preview(row, env), t = M.tex(row); replace(p, [...I.L.els, ...(I.eq.els || p.els.filter(e => I.eq.ids.includes(e.id)))], { s: t + '=' + (v.tex || ''), ...(v.tex ? { ed: t + '=' } : {}) }, sizeOf(I.r, I.L.h) * SZ, b, el); },
+      cancel: () => { const z = el && p.els.find(e => e.id === el.id); if (z) ansPill(p, z); },
+      done: async row => { if (!row.L.length) return; if (row.L.some(n => n.t === 'op' && REL.has(n.c))) return offer(p, { b, h: I.L.h, c: I.L.els[0].c, ids: I.eq.ids, rows: [{ row, els: I.L.els }] }); const fx = { ed: row, src }, cur = el && p.els.find(e => e.id === el.id), was = p.els; fxs.set(I.eq.ids.join(), fx); const z = await calc(p, I.eq, cur, { fx, force: true }); if (cur && p.els !== was) { const now = p.els; p.els = was; X.setEls(p, now, Ink.boxAll([cur, ...(z ? [z] : [])])); } if (z) ansPill(p, z); } });
+  }
+  /* 手書きの式を消して、同じ場所に数式を置く */
+  function replace(p, L, o0, fs, b, el) {
+    const o = { sh: 'f', sz: Math.round(fs / Fml.F0 * 1000) / 1000, fc: L[0].c, ...o0 }, m = Mat.make('fml', o), e0 = { ...m, id: Ink.uid(), ts: Date.now(), q: quad(m.o) }, w = wOf(e0), e = w > p.w - 20 ? sized(e0, fs * (p.w - 20) / w) : e0, z = low(p, at(e, Math.max(6, Math.min(b[0], p.w - wOf(e) - 6)), yOf(e) + CY(b) - CY(Ink.box(e))));
+    X.setEls(p, [...p.els.filter(q => !L.some(l => l.id === q.id) && q.id !== el?.id), z], Ink.boxAll([...L, z, ...(el ? [el] : [])])); return z;
+  }
+  /* ---- 方程式、不等式、関数の式 ---- rows: 式の並び({row} は直したあと、{l, r, op, L, R} は読み取ったまま) */
+  const REL = new Set(['=', '<', '>', '\\le', '\\ge']), Rw = L => ({ t: 'row', L });
+  function offer(p, G) {
+    const full = z => z.row || Rw([...z.l.L, { t: 'op', c: z.op }, ...z.r.L]), P = G.rows.map(z => { const L = full(z).L, k = L.findIndex(n => n.t === 'op' && REL.has(n.c)); return k < 0 ? null : { l: Rw(L.slice(0, k)), r: Rw(L.slice(k + 1)), op: L[k].c }; }), many = G.rows.length > 1, kids = [], tx = z => Algebra.rowTex(full(z)).replace(/\\(le|ge)(?![a-z])/g, '\\$1qq '); let s = null, msg = '';
+    kids.push(h('span', { className: 'ql' }, fx1(many ? `\\begin{cases}${G.rows.map(tx).join('\\\\')}\\end{cases}` : tx(G.rows[0]))));
+    const g = !many && P[0] && graphOf(P[0]); if (g) kids.push(btn('グラフをかく', () => { hide(); Ed.insert({ t: 'h', s: 'graph', dim: 2, g: { x0: -6, x1: 6, y0: -6, y1: 6, xn: 'x', yn: 'y', grid: true, num: true, arrow: true, ox: true }, fs: [{ f: g, c: '#1f3fd1' }], pr: {}, c: 'ink', w: 2.6 }, 340, 340); }, 'main'));
+    else { try { const V = P.map(q => q && Algebra.sub(Algebra.evalRow(q.l, {}, true), Algebra.evalRow(q.r, {}, true))); s = P.some(q => !q) ? null : many ? Algebra.system(V) : Algebra.equation(Algebra.evalRow(P[0].l, {}, true), Algebra.evalRow(P[0].r, {}, true), P[0].op); } catch (e) { msg = e.message; } if (s && (s.t || s.s)) kids.push(btn(many ? '連立方程式を解く' : P[0].op === '=' ? '解を書く' : '範囲を書く', () => { hide(); const a = { t: s.t, s: s.s || null, k: 'x' }, o = make({ ids: G.ids, b: [0, 0, 0, 0] }, a, G.h, G.c, '', {}), t = Ink.box(o), z = fit(p, at(o, Math.max(8, G.b[0]), yOf(o) + G.b[3] + G.h * .5 - t[1])); X.add(p, { ...z, hw: undefined }); if (s.note) toast(s.note); }, 'main')); else kids.push(h('span', {}, msg || 'この式は解けません')); }
+    G.rows.forEach((z, i) => kids.push(btn(many ? `${i + 1} つ目を直す` : '式を直す', async () => {
+      let n, M; try { n = await net(); M = await kb(); } catch { return; } hide(); let row = z.row, els = z.els; if (!row) { const a = M.copy(z.l, true), b = M.copy(z.r, true), sh = r => r.L.forEach(n => { if (n.s) n.s = n.s.map(k => k + z.L.els.length); for (const k of ['a', 'b', 'k', 'lo', 'hi']) if (n[k]?.L) sh(n[k]); n.rows?.flat().forEach(sh); }); sh(b); row = Rw([...a.L, { t: 'op', c: z.op }, ...b.L]); els = [...z.L.els, ...z.R.els]; }
+      M.open({ row, mark: markAll(p, els), shown: H => Ed.above(Ed.P.indexOf(p), G.b[1], G.b[3], H), pick: (c, k) => { if (n.ix.has(c)) teach(c, k.map(i => els[i]).filter(Boolean)); }, calc: r => preview(r, {}), cancel: () => offer(p, G), done: r => offer(p, { ...G, rows: G.rows.map((q, j) => j === i ? { row: r, els } : q) }) });
+    }))); pill(p, G.b, kids, { ms: 14000 });
+  }
+  function graphOf(q) { // y = … か f(x) = … なら、グラフの式
+    if (q.op !== '=') return null; const f = fdef(q.l), y = q.l.L.length === 1 && isL(q.l.L[0]) && nameOf(q.l.L[0]); if (!f && y !== 'y' && y !== 'Y') return null; const v = f ? f.x : 'x'; let r; try { r = Algebra.evalRow(q.r, {}, true); } catch { return null; } const V = Algebra.vars(r); if (V.size !== 1 || !V.has(v)) return null; const g = gstr(q.r).split(v).join('x'); return Graph.read(g).err ? null : g;
   }
 
   /* ---- 書き終えた式への提案: y=… はグラフ、方程式と不等式は解、続けて書いた 2 つ以上の式は連立方程式 ---- */
@@ -177,27 +189,34 @@ const Assist = (() => {
     for (const q of all) {
       if (done.has(q.ids.join())) continue; const R = side(p, q, 1, all, n); if (!R.els.some(e => e.id === id)) continue; const L = side(p, q, -1, all, n); if (!L.els.length) return;
       const lone = Hand.read(n, L.els.map(pts), { calc: true, ok: L.els.length > 5 ? null : row => { if (!defn(row)) throw 0; return 1; } }), D = lone && q.op === '=' && defn(lone.row), y = D && lone.row.L.length === 1 && isL(lone.row.L[0]) && nameOf(lone.row.L[0]), f = D && fdef(lone.row);
-      if (y || f) { const r = sideVal(n, R.els, {}, ['x']); if (!r) return; const lr = letters(r.row), v = f ? f.x : 'x'; if ((y === 'y' || y === 'Y' || f) && lr.has(v) && Algebra.vars(r.val).size === 1) { const g = gstr(r.row).split(v).join(v === 'x' ? 'x' : 'x'); if (Graph.read(g).err) return; return pill(p, uni([L.b, R.b, q.b]), [h('span', { className: 'ql' }, fx1((f ? `${f.f}(${f.x})` : 'y') + '=' + Algebra.rowTex(r.row))), btn('グラフをかく', () => { hide(); Ed.insert({ t: 'h', s: 'graph', dim: 2, g: { x0: -6, x1: 6, y0: -6, y1: 6, xn: 'x', yn: 'y', grid: true, num: true, arrow: true, ox: true }, fs: [{ f: g, c: '#1f3fd1' }], pr: {}, c: 'ink', w: 2.6 }, 340, 340); }, 'main')]); } if (y && !lr.has(y)) { if (y !== 'y' && y !== 'x' || !lr.size) return; } else if (f) return; } else if (D) return;
+      if (y || f) { const r = sideVal(n, R.els, {}, ['x']); if (!r) return; const lr = letters(r.row), G = { b: uni([L.b, R.b, q.b]), h: R.h, c: L.els[0].c, ids: q.ids, rows: [{ l: lone.row, r: r.row, op: '=', L, R }] }; if (graphOf({ l: lone.row, r: r.row, op: '=' })) return offer(p, G); if (y && !lr.has(y)) { if (y !== 'y' && y !== 'x' || !lr.size) return; } else if (f) return; } else if (D) return;
       const env = {}, e = both(p, n, q, all, env); if (!e) return; const Ds = [e], vs = new Set([...Algebra.vars(e.l.val), ...Algebra.vars(e.r.val)]); if (!vs.size) return;
       if (q.op === '=' && vs.size > 1 && vs.size < 5) for (let d = e, k = 0; k < 4 && Ds.length < vs.size; k++) { // すぐ上に続く等式
         const up = all.filter(z => z.op === '=' && !Ds.some(w => w.q === z) && !done.has(z.ids.join()) && CY(z.b) < CY(d.q.b) - d.L.h * .5 && CY(z.b) > d.b[1] - e.L.h * 2.4 && z.b[0] < d.b[2] + e.L.h && z.b[2] > d.b[0] - e.L.h).sort((a, b) => CY(b.b) - CY(a.b))[0], w = up && both(p, n, up, all, env); if (!w) break; const v = [...Algebra.vars(w.l.val), ...Algebra.vars(w.r.val)]; if (!v.some(c => vs.has(c))) break; v.forEach(c => vs.add(c)); Ds.unshift(w); d = w;
       }
       let s, many = false; try { if (Ds.length > 1 && Ds.length >= vs.size) { s = Algebra.system(Ds.map(w => Algebra.sub(w.l.val, w.r.val))); many = true; } else s = Algebra.equation(e.l.val, e.r.val, q.op); } catch { return; } if (!s || !(s.t || s.s)) return;
-      const b = uni(Ds.map(w => w.b)), rel = { '=': '=', '<': '<', '>': '>', '\\le': '\\leqq ', '\\ge': '\\geqq ' }[q.op], tx = w => Algebra.rowTex(w.l.row) + (w.q.op === '=' ? '=' : rel) + Algebra.rowTex(w.r.row);
-      return pill(p, b, [h('span', { className: 'ql' }, fx1(many ? `\\begin{cases}${Ds.map(tx).join('\\\\')}\\end{cases}` : tx(e))), btn(many ? '連立方程式を解く' : q.op === '=' ? '解を書く' : '範囲を書く', () => { hide(); const a = { t: s.t, s: s.s || null, k: 'x' }, o = make({ ids: q.ids, b: [0, 0, 0, 0] }, a, e.R.h, q.els[1].c, '', {}), t = Ink.box(o); let z = fit(p, at(o, Math.max(8, b[0]), yOf(o) + b[3] + e.R.h * .5 - t[1])); X.add(p, { ...z, hw: undefined }); if (s.note) toast(s.note); }, 'main')]);
+      void many; return offer(p, { b: uni(Ds.map(w => w.b)), h: e.R.h, c: q.els[1].c, ids: q.ids, rows: (Ds.length > 1 && Ds.length >= vs.size ? Ds : [e]).map(w => ({ l: w.l.row, r: w.r.row, op: w.q.op, L: w.L, R: w.R })) });
     }
   }
 
   /* ---- 囲い選択した手書きを、きれいな数式にする(選んだときだけ) ---- */
   const formable = els => els.length > 1 && els.length <= 90 && els.every(ink);
   async function formula(p, els, done) {
-    let n; try { n = await net(); } catch { return fail(); } const L = p.els.filter(e => els.some(q => q.id === e.id)), r = Hand.read(n, L.map(pts), { free: true }); if (!r || !r.tex) return toast('数式として読み取れませんでした'); const b = uni(L.map(bx)), hs = r.list.map(q => H(q.b)).sort((a, b) => a - b), fs = Math.max(12, Math.min(90, hs[Math.floor(hs.length * .75)] * 1.3)), o = { s: r.tex, sh: 'f', sz: Math.round(fs / Fml.F0 * 1000) / 1000, fc: L[0].c }, m = Mat.make('fml', o), e0 = { ...m, id: Ink.uid(), ts: Date.now(), q: quad(m.o) }, w = wOf(e0), e = w > p.w - 20 ? sized(e0, fs * (p.w - 20) / w) : e0, z = low(p, at(e, Math.max(6, Math.min(b[0], p.w - wOf(e) - 6)), yOf(e) + CY(b) - CY(Ink.box(e)))); X.setEls(p, [...p.els.filter(q => !L.includes(q)), z], Ink.boxAll([...L, z])); done?.(z);
+    let n; try { n = await net(); } catch { return fail(); } const L = p.els.filter(e => els.some(q => q.id === e.id)), r = Hand.read(n, L.map(pts), { free: true }); if (!r || !r.tex) return toast('数式として読み取れませんでした'); const b = uni(L.map(bx)), hs = r.list.map(q => H(q.b)).sort((a, b) => a - b), fs = Math.max(12, Math.min(90, hs[Math.floor(hs.length * .75)] * 1.3)), i = Ed.P.indexOf(p); let M; try { M = await kb(); } catch { const z = replace(p, L, { s: r.tex }, fs, b); return done?.(z); }
+    M.open({ row: r.row, read: true, always: true, title: '数式にする', calc: null, mark: markAll(p, L), shown: H => Ed.above(i, b[1], b[3], H), pick: (c, k) => { if (n.ix.has(c)) teach(c, k.map(i => L[i]).filter(Boolean)); }, done: row => { if (!row.L.length) return; const z = replace(p, L, fmlOf(M, row), fs, b); done?.(z); } });
+  }
+
+  /* 「=」で終わる式なら、答えも付ける。ed は、あとで直すときに開く式 */
+  function fmlOf(M, row) { const t = M.tex(row), z = row.L[row.L.length - 1]; if (z?.c !== '=' || row.L.length < 2) return { s: t }; const v = preview(Rw(row.L.slice(0, -1)), {}); return v.tex ? { s: t + v.tex, ed: t } : { s: t }; }
+  async function fmlEdit(e, fn, alw) { // 数式の素材を直す。書けない形(文章入りなど)なら false
+    let M; try { await net(); M = await kb(); } catch { return false; } const row = e.o.s ? M.fromTex(e.o.ed || e.o.s) : Rw([]); if (!row) return false; const i = Ed.page, b = Ink.box(e), eq = r => r.L.length > 1 && r.L[r.L.length - 1].c === '='; M.open({ row, always: alw, title: e.o.s ? '式を直す' : '式を書く', calc: r => eq(r) ? preview(Rw(r.L.slice(0, -1)), {}) : { note: '最後に「=」を書くと、答えも付きます' }, shown: H => e.id && Ed.above(i, b[1], b[3], H), done: r => { if (!r.L.length) return; const o = { ...e.o, ...fmlOf(M, r) }; if (!eq(r) || o.s === M.tex(r)) delete o.ed; fn(o); } }); return true;
   }
 
   /* ---- 編集画面からの合図 ---- */
   let lt = 0, wt = 0; function begin() { clearTimeout(lt); clearTimeout(wt); if (box) hide(); }
   function stroke(p, el) {
     const o = O(); if (!ink(el)) return; const b = bx(el);
+    { const T = W(b) < 7 && H(b) < 7 && el.p.length < 60 && cdOf(p).find(r => { const a = Ink.box(r); return CX(b) > a[0] && CX(b) < a[2] && CY(b) > a[1] && CY(b) < a[3]; }); if (T) { Ed.undo(); setTimeout(() => showAns(p, T), 30); return; } } // 答えを軽く押したら、答えの形と直し方を出す
     if (o.calc) {
       const hit = cdOf(p).find(r => { const a = Ink.box(r), m = Math.max(H(a) * .2, isF(r) ? 0 : H(a) / 2 - fsOf(r) * .38); return CX(b) < a[2] && CX(b) > a[0] - 4 && CY(b) < a[3] - m && CY(b) > a[1] + m && !r.hw.src.split(',').includes(el.id); }); if (hit && Date.now() - hit.ts < 60000) { p.els = p.els.filter(e => e.id !== hit.id); X.refresh(p, Ink.box(hit)); X.touch(p); }
       { const L = p.els.filter(ink), i = L.indexOf(el), q = bar(b) && [1, 2].map(k => L[i - k] && pairOf(L[i - k], el, L)).find(Boolean); if (q) wt = setTimeout(() => calc(p, q), 320); else if (bar(b) && W(b) > 40) wt = setTimeout(() => column(p, el), 700); if (!q) lt = setTimeout(() => look(p, el.id), 1300); }
@@ -211,8 +230,10 @@ const Assist = (() => {
   }
   function settings() {
     const o = O(), up = k => v => { S.hw[k] = v; Ed.saveSet(); X.opts(); if (k === 'ff') Fml.hand(v); }, my = o.my?.length || 0, bt = my ? btn(`直して覚えた字(${my} 個)を忘れる`, () => { S.hw.my = []; Ed.saveSet(); Hand.learn([]); memo.clear(); bt.textContent = '忘れました'; bt.disabled = true; }) : null;
-    return [toggle('「=」を書いたら計算する', o.calc, up('calc')), h('div', { className: 'mf' }, h('span', {}, '答えの書体'), select('答えの書体', Ink.FONTS.map(([k, l]) => [k, l]), o.ff, up('ff'))), h('p', { className: 'note' }, '分数、累乗、√、sin や log、∫、Σ、lim、行列、ギリシャ文字を読めます。文字の式は、「=」を書くと展開か因数分解をします。読み取りをまちがえたときは、答えの下の「読み取りを直す」から字を選ぶと、次からその形を覚えます。'), bt, h('p', { className: 'note' }, '読み取りは、すべてこの端末の中で行います。書いた字を外に送ることはありません。')].filter(Boolean);
+    return [toggle('「=」を書いたら計算する', o.calc, up('calc')), h('div', { className: 'mf' }, h('span', {}, '答えの書体'), select('答えの書体', Ink.FONTS.map(([k, l]) => [k, l]), o.ff, up('ff'))), h('p', { className: 'note' }, '分数、累乗、√、sin や log、∫、Σ、lim、行列、ギリシャ文字を読めます。文字の式は、「=」を書くと展開か因数分解をします。読み取りをまちがえたときは、答えを軽く押して「式を直す」を選ぶと、式をそのまま書きかえられます。「もしかして」の字から選ぶと、次からその形を覚えます。'), bt, h('p', { className: 'note' }, '読み取りは、すべてこの端末の中で行います。書いた字を外に送ることはありません。')].filter(Boolean);
   }
-  function answerOf(e) { return !e.hw.col || info.has(e.id) ? async () => { const p = Ed.P[Ed.sel.i]; if (!info.has(e.id)) { const es = e.hw.e.map(i => p.els.find(q => q.id === i)), q = es.every(Boolean) && pairOf(...es); if (!q) return toast('もとの式が見つかりません'); await calc(p, q, e, { quiet: true, force: true }); } const c = p.els.find(q => q.id === e.id); if (c) ansPill(p, c); } : null; }
-  return { begin, stroke, changed, toggles, settings, hide, answerOf, eqs, side, formable, formula, get on() { return O(); }, get info() { return info; } };
+  async function showAns(p, e) { if (!info.has(e.id)) { try { await net(); } catch { return fail(); } const es = (e.hw.e || []).map(i => p.els.find(q => q.id === i)), q = !e.hw.col && es.length === 2 && es.every(Boolean) && pairOf(...es); if (!q) return toast('もとの式が見つかりません'); await calc(p, q, e, { quiet: true, force: true }); } const c = p.els.find(q => q.id === e.id); if (c) ansPill(p, c); }
+  const answerOf = e => !e.hw.col || info.has(e.id) ? () => showAns(Ed.P[Ed.sel.i], e) : null;
+  const tap = (p, x, y) => { const e = cdOf(p).find(r => { const a = Ink.box(r); return x > a[0] && x < a[2] && y > a[1] && y < a[3]; }); if (e) { showAns(p, e); return true; } const q = eqs(p).find(q => x > q.b[0] - 12 && x < q.b[2] + 12 && y > q.b[1] - 14 && y < q.b[3] + 14); if (q) calc(p, q, null, { force: true }); return !!q; }; // 答えか「=」を指で押すと、直し方を出す
+  return { begin, stroke, changed, toggles, settings, hide, answerOf, eqs, side, formable, formula, fmlEdit, tap, get on() { return O(); }, get info() { return info; } };
 })();

@@ -83,7 +83,8 @@ const Fml = (() => {
     const t = h('textarea', { rows: '3', 'aria-label': label, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: '例: x^2+2x+1', oninput: () => to(t.value) }); t.value = v ?? ''; const pad = h('div', { className: 'fpad' }), next = from => { const i = t.value.indexOf('▢', from); if (i >= 0) t.setSelectionRange(i, i + 1); return i >= 0; };
     const put = s => { let a = t.selectionStart, b = t.selectionEnd; const pick = t.value.slice(a, b); if (/^\\[a-zA-Z]+$/.test(s)) s += ' '; if (pick && pick !== '▢' && s.includes('▢')) s = s.replace('▢', () => pick); t.focus(); t.setRangeText(s, a, b, 'end'); next(a); to(t.value); };
     const fill = i => pad.replaceChildren(...PAD[i][1].map(x => { const [n, s, f] = Array.isArray(x) ? x : [x.replace('\\', ''), x, x]; return h('button', { type: 'button', title: n, 'aria-label': n, onclick: () => put(s) }, face(f, 17)); })); Tex.load().then(() => fill(0), () => {});
-    return h('div', { className: 'mf wide ftex' }, h('span', {}, label), t, h('div', { className: 'btns' }, seg(PAD.map(([n], i) => [i, n]), 0, fill, '入れるもの'), btn('次の ▢ へ', () => { t.focus(); next(t.selectionEnd) || next(0); })), pad, h('p', { className: 'note' }, 'ボタンを押すと形が入ります。▢ の所を書きかえてください。式の書き方は LaTeX と同じです。'));
+    const kb = btn('式をそのまま直す', async () => { if (!await Assist.fmlEdit({ o: { s: t.value } }, o => { t.value = o.s; to(o.s); })) toast('この式は、下の欄で直してください'); }, 'main');
+    return h('div', { className: 'mf wide ftex' }, h('span', {}, label), h('div', { className: 'btns' }, kb), t, h('div', { className: 'btns' }, seg(PAD.map(([n], i) => [i, n]), 0, fill, '入れるもの'), btn('次の ▢ へ', () => { t.focus(); next(t.selectionEnd) || next(0); })), pad, h('p', { className: 'note' }, 'ボタンを押すと形が入ります。▢ の所を書きかえてください。式の書き方は LaTeX と同じです。'));
   }
 
   /* ---- 公式集 ---- */
@@ -117,5 +118,5 @@ const Fml = (() => {
     };
     bar(); draw();
   }
-  return { open, field, book, face, hand, F0, figs: figsOf, load, all: ALL, readFig, plain, el };
+  return { open, field, book, face, brush, hand, F0, figs: figsOf, load, all: ALL, readFig, plain, el };
 })();

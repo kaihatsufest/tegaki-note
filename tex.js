@@ -42,7 +42,7 @@ const Tex = (() => {
   };
 
   /* ---- 組む。箱: w 幅, a 上への高さ, d 下への深さ, o 部品 [種類, …] ---- */
-  const AX = .25, box = (w, a, d, o = []) => ({ w, a, d, o }), move = (b, x, y, k = 1) => b.o.map(([t, ...r]) => t === 'T' ? [t, r[0], r[1] * k + x, r[2] * k + y, r[3] * k, r[4], r[5]] : t === 'L' ? [t, r[0].map((v, i) => v * k + (i % 2 ? y : x)), r[1] * k] : [t, r[0].map((v, i) => v * k + (i % 2 ? y : x))]), scale = (b, k) => box(b.w * k, b.a * k, b.d * k, move(b, 0, 0, k));
+  const AX = .25, box = (w, a, d, o = []) => ({ w, a, d, o }), move = (b, x, y, k = 1) => b.o.map(([t, ...r]) => t === 'T' ? [t, r[0], r[1] * k + x, r[2] * k + y, r[3] * k, r[4], r[5]] : t === 'L' ? [t, r[0].map((v, i) => v * k + (i % 2 ? y : x)), r[1] * k] : t === 'R' ? [t, r[0].map((v, i) => v * k + (i % 2 ? y : x)), r[1]] : [t, r[0].map((v, i) => v * k + (i % 2 ? y : x))]), scale = (b, k) => box(b.w * k, b.a * k, b.d * k, move(b, 0, 0, k));
   const TALL = /[bdfhklt0-9A-Zβδζθλξ()\[\]{}|/!∑∫∂∇ℓℏ′]/, LOW = /[gjpqyβγζημξρφϕχψ()\[\]{}|/,;ς]/;
   const glyph = (s, f, x) => { const w = wid(s, f), jp = /[\u3000-\u9fff\uff00-\uffef]/.test(s); return box(w, jp ? .82 : TALL.test(s) ? .7 : /[+−=<>≤≥≠×÷±∓→⇒⇔⇌≡∼≈∝∈⊂⊃∩∪⊥∥]/.test(s) ? .58 : .45, jp ? .12 : LOW.test(s) ? .21 : .01, [['T', s, 0, 0, 1, f, x]]); };
   const KIND = n => n.t === 'sym' ? n.k : n.t === 'big' || n.t === 'lim' ? 'op' : n.t === 'sub' || n.t === 'acc' || n.t === 'brace' ? (n.t === 'sub' ? KIND(n.b) : 'ord') : n.t === 'over' ? KIND(n.b.a[0] || { t: 'row' }) : n.t === 'xar' ? 'rel' : n.t === 'par' ? 'inner' : 'ord';
@@ -59,7 +59,10 @@ const Tex = (() => {
     const m = (y0 + y1) / 2, r = Math.min(.3, H / 5), C = [.42, y0, .25, y0 + .02, .25, y0 + r, .25, m - r, .25, m - .04, .06, m, .25, m + .04, .25, m + r, .25, y1 - r, .25, y1 - .02, .42, y1], q = (a, b, e) => { for (let i = 1; i <= 8; i++) { const t = i / 8; P.push(X((1 - t) ** 2 * a[0] + 2 * t * (1 - t) * b[0] + t * t * e[0]), (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * b[1] + t * t * e[1]); } }; P.push(X(.44), y0); q([.44, y0], [.25, y0], [.25, y0 + r]); P.push(X(.25), m - r); q([.25, m - r], [.25, m], [.08, m]); q([.08, m], [.25, m], [.25, m + r]); P.push(X(.25), y1 - r); q([.25, y1 - r], [.25, y1], [.44, y1]); return box(w, h, dn, [['L', P, .055]]);
   }
   const line = (L, w = .042) => ['L', L, w], tip = (x, y, s = .1) => ['P', [x, y, x - s * 1.5, y - s * .62, x - s * 1.1, y, x - s * 1.5, y + s * .62]];
-  function lay(n, D, sc) {
+  /* ref の付いた部品は、組んだ場所も覚えておく(数式キーボードで、押した所の字を見つけるため) */
+  function lay(n, D, sc) { const b = n.fen ? fen(n, D, sc) : lay0(n, D, sc); if (!n.ref) return b; const w = n.ph ? .52 : b.w, a = n.ph ? .62 : b.a, d = n.ph ? .1 : b.d; return box(w, a, d, [...b.o, ['R', [0, -a, w, d, 0, 0, 0, 1], n.ref]]); }
+  const fen = (n, D, sc) => { const b = row({ t: 'row', a: n.fen }, D, sc), m = Math.max(b.a - AX, b.d + AX) + .06; return fence(n.s, Math.max(.72, m + AX), Math.max(.22, m - AX)); };
+  function lay0(n, D, sc) {
     if (n.t === 'row') return row(n, D, sc);
     if (n.t === 'sym') { if (n.k === 'text' || n.s.length > 1 && n.f === 'm') { let x = 0, o = [], a = .45, d = 0; for (const s of n.s.match(/[\u3000-\u9fff\uff00-\uffef]+|[^\u3000-\u9fff\uff00-\uffef]+/g) || []) { const b = glyph(s, 'm'); o.push(...move(b, x, 0)); x += b.w; a = Math.max(a, b.a); d = Math.max(d, b.d); } return box(x, a, d, o); } return glyph(n.s, n.f, n.fat ? 'b' : n.bb && !ok ? 'b' : 0); }
     if (n.t === 'sp') return box(n.w, 0, 0); if (n.t === 'nl') return box(0, 0, 0);
@@ -88,8 +91,9 @@ const Tex = (() => {
     let r = cache.get(pre + k); if (r) return r; let L = [[]]; try { const n = parse(k); for (const a of n.a) a.t === 'nl' ? L.push([]) : L[L.length - 1].push(a); L = L.map(a => row({ t: 'row', a }, 1, 0)); } catch { L = [glyph(k || ' ', 'm')]; }
     let y = 0, W = 0, base = 0; const o = []; L.forEach((b, i) => { y += Math.max(b.a, .6); if (!i) base = y; o.push(...move(b, 0, y)); y += Math.max(b.d, .1) + (i < L.length - 1 ? .4 : 0); W = Math.max(W, b.w); }); r = { w: Math.max(W, .5), h: Math.max(y, .7), base, o }; if (ok) { cache.set(pre + k, r); if (cache.size > 900) cache.delete(cache.keys().next().value); } return r;
   }
-  function draw(p, s, x, y, f, o = {}) { // f: 文字の大きさ
-    const b = layout(s, o.ff), c = o.c || 'ink', hf = o.ff ? Ink.fam(o.ff)[2] + ',' : '', fam = f => (hf && 'mib'.includes(f) ? hf : '') + famK(f); for (const [t, a, ...r] of b.o) if (t === 'T') p.T(a, x + r[0] * f, y + r[1] * f, r[2] * f, { ff: fam(r[3]), raw: 1, al: 'left', bl: 'alphabetic', c, b: r[4] === 'b' }); else if (t === 'L') p.L(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { c, aw: r[0] * f }); else p.P(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { f: c, s: 0 }); return b;
+  const draw = (p, s, x, y, f, o = {}) => paint(p, layout(s, o.ff), x, y, f, o);
+  function paint(p, b, x, y, f, o = {}) { // f: 文字の大きさ
+    const c = o.c || 'ink', hf = o.ff ? Ink.fam(o.ff)[2] + ',' : '', fam = f => (hf && 'mib'.includes(f) ? hf : '') + famK(f); for (const [t, a, ...r] of b.o) if (t === 'T') p.T(a, x + r[0] * f, y + r[1] * f, r[2] * f, { ff: fam(r[3]), raw: 1, al: 'left', bl: 'alphabetic', c, b: r[4] === 'b' }); else if (t === 'L') p.L(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { c, aw: r[0] * f }); else if (t === 'P') p.P(a.map((v, i) => i % 2 ? y + v * f : x + v * f), { f: c, s: 0 }); return b;
   }
-  return { load, layout, draw, flush: () => cache.clear(), get ok() { return ok; } };
+  return { load, layout, draw, paint, sym: c => S[c], big: BIG, box: n => lay({ t: 'row', ...n }, 1, 0), flush: () => cache.clear(), get ok() { return ok; } };
 })();

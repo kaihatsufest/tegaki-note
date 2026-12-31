@@ -23,9 +23,9 @@ const Ins = (() => {
     if (old?.s === 'axes') Object.assign(st.g, { num: false, eq: false }); else if (old && old.f && !old.fs) st.g.eq = false;
     if (!src && !first) st.fs = [{ f: 'x^2', c: COL[0] }]; const kept = {};
     const raw = {}; for (const k of ['x0', 'x1', 'y0', 'y1', 'z0', 'z1', 't0', 't1']) if (st.g.r?.[k] != null) raw[k] = st.g.r[k]; else if (st.g[k] != null) raw[k] = String(st.g[k]);
-    const prev = canvasOf(420, 420, 'gprev'), err = h('p', { className: 'err', role: 'alert' }), rows = h('div', { className: 'frows' }), pars = h('div'), ex = h('div'), ax = h('div', { className: 'axset' }), looks = h('div', { className: 'chips' }); let focus = null;
+    const prev = canvasOf(420, 420, 'gprev'), err = h('p', { className: 'err', role: 'alert' }), rows = h('div', { className: 'frows' }), pars = h('div'), ex = h('div'), ax = h('div', { className: 'axset' }), looks = h('div', { className: 'chips' }); let focus = null; const hasKb = () => typeof MathEd !== 'undefined' && Tex.ok; Promise.all([script('mathed.js'), Tex.load()]).then(() => { if (!rows.contains(document.activeElement)) list(); }, () => {});
     const ratio = () => st.dim === 1 ? .28 : st.dim === 3 || !st.g.eq ? 1 : Math.max(.3, Math.min(3, (st.g.y1 - st.g.y0) / (st.g.x1 - st.g.x0)));
-    const make = () => ({ id: old?.id || Ink.uid(), t: 'h', s: 'graph', dim: st.dim, g: { ...st.g, r: { ...raw } }, fs: st.fs.filter(f => f.f.trim()).map(f => ({ ...f })), pr: { ...st.pr }, c: st.fs[0]?.c || 'ink', w: 2.6, ts: old?.ts || Date.now() });
+    const make = () => ({ id: old?.id || Ink.uid(), t: 'h', s: 'graph', dim: st.dim, g: { ...st.g, r: { ...raw } }, fs: st.fs.filter(f => f.f.trim()).map(({ raw, ...f }) => f), pr: { ...st.pr }, c: st.fs[0]?.c || 'ink', w: 2.6, ts: old?.ts || Date.now() });
     function check() {
       const g = st.g, A = st.dim === 1 ? ['x'] : st.dim === 2 ? ['x', 'y'] : ['x', 'y', 'z'];
       for (const a of A) if (!(g[a + '0'] < g[a + '1'])) return `${g[a + 'n'] || a} 軸の範囲は「小さい値 〜 大きい値」で入れてください`;
@@ -54,11 +54,12 @@ const Ins = (() => {
     function list() {
       rows.replaceChildren(...st.fs.map((f, i) => {
         const inp = h('input', { type: 'text', value: f.f, placeholder: st.dim === 1 ? '例: -2 < x <= 3' : '例: y = x^2', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': `式 ${i + 1}`, onfocus: () => { focus = i; }, oninput: () => { f.f = inp.value; params(); draw(); } });
+        const face = !f.raw && hasKb() && (f.f.trim() ? MathEd.show(f.f) : h('span', { className: 'note' }, 'ここを押して式を書く')), eb = face && h('button', { type: 'button', className: 'fshow', 'aria-label': `式 ${i + 1} を直す ${f.f}`, onclick: () => { focus = i; MathEd.graph({ s: f.f, dim: st.dim, change: s => { f.f = s; params(); draw(); }, done: s => { f.f = s; list(); draw(); } }) || (f.raw = 1, list()); } }, face);
         const dot = h('i', { style: { background: css(f.c) } }), sw = h('button', { type: 'button', className: 'sw big', 'aria-label': '線の色と太さを変える', title: '線の色と太さ', onclick: () => pop(sw, h('div', { className: 'grid6' }, [...COL, '#ff5d7a', '#f2b400', '#1f8fe0', '#7b4a2b', '#5c6370'].map(c => h('button', { type: 'button', className: 'sw', 'aria-label': '色 ' + c, 'aria-pressed': String(c === f.c), onclick: e => { f.c = c; dot.style.background = css(c); e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); draw(); } }, h('i', { style: { background: Form.bgOf(c) } })))), st.dim > 1 ? range('線の太さ', .6, 8, .2, f.w || 2.6, v => { f.w = v; draw(); }) : null, st.dim === 2 ? toggle('点線にする', f.d, v => { f.d = v; draw(); }) : null) }, dot);
-        return h('div', { className: 'frow' }, sw, inp, ib('x', 'この式を消す', () => { st.fs.splice(i, 1); focus = null; list(); draw(); }));
+        return h('div', { className: 'frow' }, sw, eb || inp, hasKb() ? h('button', { type: 'button', className: 'btn ghost', 'aria-label': eb ? '文字で打つ' : '数式キーボードで書く', title: eb ? '文字で打つ' : '数式キーボードで書く', onclick: () => { f.raw = eb ? 1 : 0; list(); } }, eb ? '文字' : '数式') : null, ib('x', 'この式を消す', () => { st.fs.splice(i, 1); focus = null; list(); draw(); }));
       }), btn('+ 式を追加', () => { add(''); }, 'ghost')); params();
     }
-    function add(s) { st.fs.push({ f: s, c: COL[st.fs.length % 6] }); list(); focus = st.fs.length - 1; if (!s) rows.querySelectorAll('input')[focus].focus(); draw(); }
+    function add(s) { st.fs.push({ f: s, c: COL[st.fs.length % 6] }); list(); focus = st.fs.length - 1; if (!s) { const w = rows.querySelectorAll('.frow')[focus]; (w.querySelector('.fshow') ? w.querySelector('.fshow').click() : w.querySelector('input').focus()); } draw(); }
     function examples() {
       const L = EX[st.dim], o = h('div', { className: 'chips' }), show = i => o.replaceChildren(...L[i][1].map(s => btn(s, () => { const f = st.fs.find(x => !x.f.trim()); if (f) { f.f = s; list(); draw(); } else add(s); })));
       ex.replaceChildren(h('h3', {}, st.dim === 1 ? '範囲や点の例' : '式の例(押すと追加)'), seg(L.map(([t], i) => [i, t]), 0, show, '式の種類'), o); show(0);
